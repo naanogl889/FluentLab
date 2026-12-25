@@ -1,0 +1,6 @@
+{
+  "name": "Fluent Lab",
+  "description": "Personal daily English fluency studio for Spanish speakers progressing from B2+ to C1 and C2. Features AI voice conversation, real-accent listening lab, spaced-repetition natural expressions, and detailed speech analysis.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
