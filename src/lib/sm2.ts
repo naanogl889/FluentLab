@@ -54,6 +54,74 @@ export function getDueVocab(vocab: VocabItem[]): VocabItem[] {
     .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
 }
 
+/**
+ * Smart spaced-repetition priority queue:
+ * Prioritises struggled items (low easeFactor / reset repetitions),
+ * overdue age, and high-value spoken categories (Collocations, Phrasal Verbs, Discourse Markers).
+ */
+export function getSmartReviewQueue(
+  vocab: VocabItem[],
+  weakMistakePatterns: string[] = []
+): VocabItem[] {
+  const now = Date.now();
+  const mistakeText = weakMistakePatterns.join(' ').toLowerCase();
+
+  const scoreItem = (v: VocabItem) => {
+    const dueMs = new Date(v.dueDate).getTime();
+    const isDue = dueMs <= now;
+    const overdueDays = Math.max(0, (now - dueMs) / 86400000);
+    let priority = isDue ? 100 : 0;
+    priority += Math.min(40, overdueDays * 8);
+    priority += Math.max(0, (2.6 - v.easeFactor) * 40);
+    if (v.repetitions === 0) priority += 18;
+    if (v.mastered) priority -= 30;
+    if (
+      v.category === 'Collocations' ||
+      v.category === 'Phrasal Verbs' ||
+      v.category === 'Discourse Markers'
+    ) {
+      priority += 6;
+    }
+    if (
+      mistakeText &&
+      (mistakeText.includes('opinion') && v.category === 'Discourse Markers') ||
+      (mistakeText.includes('collocation') && v.category === 'Collocations')
+    ) {
+      priority += 14;
+    }
+    return priority;
+  };
+
+  return [...vocab].sort((a, b) => scoreItem(b) - scoreItem(a));
+}
+
+export function getClozeSentence(example: string, expression: string): string {
+  const core = expression
+    .replace(/^to\s+/i, '')
+    .replace(/\s+something$/i, '')
+    .replace(/\s+someone$/i, '')
+    .trim();
+  const words = core.split(/\s+/);
+  const firstTwo = words.slice(0, Math.min(2, words.length)).join('\\s+');
+  const fullEsc = core.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regexFull = new RegExp(fullEsc, 'i');
+  if (regexFull.test(example)) {
+    return example.replace(regexFull, '____________');
+  }
+  const stem = words[0]?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (stem && stem.length >= 4) {
+    const stemRe = new RegExp(`\\b${stem}\\w*(\\s+\\w+)?`, 'i');
+    if (stemRe.test(example)) {
+      return example.replace(stemRe, '____________');
+    }
+  }
+  if (firstTwo) {
+    const re2 = new RegExp(firstTwo, 'i');
+    if (re2.test(example)) return example.replace(re2, '____________');
+  }
+  return example;
+}
+
 export interface AdaptiveAllocation {
   total: SessionDuration;
   reviewMin: number;

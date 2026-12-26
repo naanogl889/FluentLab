@@ -22,23 +22,26 @@ import {
   type SpeechAnalysisReport,
   type UserState,
   type VocabItem,
+  type VoicePreferences,
 } from '../types';
 import { ROLEPLAY_SCENARIOS, SHADOWING_CLIPS, SPEAKING_CHALLENGES } from '../data/speaking';
 import {
   analyzeSpeech,
   generateFreshChallenge,
   sendChatTurn,
-  transcribeAudio,
 } from '../lib/api';
 import {
   blobToBase64,
+  formatSpeechRecognitionError,
   getBrowserSpeechRecognition,
   getSupportedAudioMimeType,
+  isSpeechRecognitionSupported,
   speakWithGeminiOrBrowser,
   stopAllAudio,
 } from '../lib/audio';
 import { SpeechReportCard } from '../components/SpeechReportCard';
 import { AudioWaveform } from '../components/AudioWaveform';
+import { VoiceSettingsControl } from '../components/VoiceSettingsControl';
 
 const ACCENTS: EnglishAccent[] = [
   'British English',
@@ -75,6 +78,7 @@ interface SpeakViewProps {
   onSaveReport: (report: SpeechAnalysisReport) => void;
   onSaveExpression: (item: Omit<VocabItem, 'id' | 'repetitions' | 'intervalDays' | 'easeFactor' | 'dueDate'>) => void;
   onChangeAccent: (accent: EnglishAccent) => void;
+  onUpdateVoicePrefs: (patch: Partial<VoicePreferences>) => void;
 }
 
 interface ChatMessage {
@@ -88,7 +92,15 @@ export function SpeakView({
   onSaveReport,
   onSaveExpression,
   onChangeAccent,
+  onUpdateVoicePrefs,
 }: SpeakViewProps) {
+  const voicePrefs: VoicePreferences = state.voicePrefs || {
+    selectedVoiceURI: '',
+    speechRate: 1.0,
+    preferOnDeviceRecognition: true,
+  };
+  const recognitionSupported = isSpeechRecognitionSupported();
+  const chatLiveTranscriptRef = useRef('');
   const [mode, setMode] = useState<SpeakMode>(
     initialMode === 'challenge' ||
       initialMode === 'roleplay' ||
@@ -196,12 +208,18 @@ export function SpeakView({
             }
             onLiveTranscript(final.trim());
           };
-          rec.onerror = () => {};
+          rec.onerror = (ev) => {
+            if (ev?.error && ev.error !== 'aborted') {
+              setErrorMsg(formatSpeechRecognitionError(ev.error));
+            }
+          };
           rec.start();
           recognitionRef.current = rec;
         } catch {
           // Optional enhancement
         }
+      } else if (!Recognition) {
+        setErrorMsg('Live speech recognition is not supported in this browser. Recording stays local for playback — type your answer to get instant €0 coaching.');
       }
     } catch {
       setErrorMsg('Microphone permission denied or unavailable. You can type your response instead.');
@@ -245,6 +263,8 @@ export function SpeakView({
     setIsPlayingAudio(true);
     await speakWithGeminiOrBrowser(text, {
       accent,
+      voiceURI: voicePrefs.selectedVoiceURI,
+      rate: voicePrefs.speechRate,
       onStart: () => setIsPlayingAudio(true),
       onEnd: () => setIsPlayingAudio(false),
     });
@@ -259,10 +279,10 @@ export function SpeakView({
     try {
       const { reply } = await sendChatTurn({
         messages: [],
-        scenario: target === 'debate' ? `Debate topic: ${debateTopic}` : topic,
+        scenario: target === 'debate' ? debateTopic : topic,
         accent: state.preferredAccent,
         level: state.currentLevel,
-        mode: 'conversation',
+        mode: target === 'debate' ? 'debate' : 'conversation',
         roleplayRole:
           target === 'debate'
             ? 'A sharp, respectful debate sparring partner who takes the opposing stance politely and pushes for stronger arguments and nuance.'
@@ -297,17 +317,18 @@ export function SpeakView({
           channel === 'roleplay' && selectedRoleplay
             ? `${selectedRoleplay.title} — ${selectedRoleplay.setting}`
             : channel === 'debate'
-            ? `Debate topic: ${debateTopic}`
+            ? debateTopic
             : topic,
         accent: channel === 'roleplay' && selectedRoleplay ? selectedRoleplay.accent : state.preferredAccent,
         level: state.currentLevel,
-        mode: channel === 'roleplay' ? 'roleplay' : 'conversation',
+        mode: channel,
         roleplayRole:
           channel === 'roleplay' && selectedRoleplay
             ? selectedRoleplay.aiRole
             : channel === 'debate'
             ? 'A witty, intellectually honest debate partner who challenges weak claims and values nuanced concessions.'
             : undefined,
+        roleplayScenario: channel === 'roleplay' ? selectedRoleplay : null,
         userWeaknesses: state.recurringMistakes.map((m) => m.pattern).slice(0, 2),
       });
       const next: ChatMessage[] = [...updated, { role: 'assistant', text: reply }];
@@ -328,22 +349,23 @@ export function SpeakView({
     if (isRecording) {
       const recorded = await stopRecording();
       if (!recorded) return;
-      setIsTranscribing(true);
-      try {
-        const base64 = await blobToBase64(recorded.blob);
-        const { transcript } = await transcribeAudio(base64, recorded.mimeType);
-        if (transcript.trim()) {
-          await sendTurn(transcript, channel);
-        } else {
-          setErrorMsg('No speech detected. Try speaking closer to the microphone.');
-        }
-      } catch (e) {
-        setErrorMsg((e as Error).message);
-      } finally {
-        setIsTranscribing(false);
+      const transcript = chatLiveTranscriptRef.current.trim();
+      chatLiveTranscriptRef.current = '';
+      if (transcript) {
+        await sendTurn(transcript, channel);
+      } else {
+        setErrorMsg(
+          recognitionSupported
+            ? 'No words were transcribed. Try speaking a bit closer to the mic, or type your reply below.'
+            : 'This browser does not provide built-in live speech-to-text. Please type your reply below (€0 local mode).'
+        );
       }
     } else {
-      await startRecording();
+      chatLiveTranscriptRef.current = '';
+      await startRecording((live) => {
+        chatLiveTranscriptRef.current = live;
+        setTypedTurn(live);
+      });
     }
   };
 
@@ -386,15 +408,7 @@ export function SpeakView({
       const url = URL.createObjectURL(recorded.blob);
       setChallengeAudio({ base64, mime: recorded.mimeType, url });
       setChallengeStage('review');
-      setIsTranscribing(true);
-      try {
-        const { transcript } = await transcribeAudio(base64, recorded.mimeType);
-        if (transcript.trim()) setChallengeTranscript(transcript);
-      } catch {
-        // Keep browser live transcript
-      } finally {
-        setIsTranscribing(false);
-      }
+      setIsTranscribing(false);
     } else {
       setChallengeStage('speak');
       setChallengeAudio(null);
@@ -614,6 +628,14 @@ export function SpeakView({
         })}
       </div>
 
+      <VoiceSettingsControl
+        voicePrefs={voicePrefs}
+        accent={state.preferredAccent}
+        onChange={onUpdateVoicePrefs}
+        showPlaybackControls
+        compact
+      />
+
       {errorMsg && (
         <div className="rounded-2xl border border-[#FF8A75]/40 bg-[#FFF1EE] dark:bg-[#3A1F24] px-4 py-3 text-xs font-medium text-[#B73E2B] dark:text-[#FFAD9F]">
           {errorMsg}
@@ -624,6 +646,8 @@ export function SpeakView({
         <SpeechReportCard
           report={report}
           accent={state.preferredAccent}
+          voiceURI={voicePrefs.selectedVoiceURI}
+          speechRate={voicePrefs.speechRate}
           onSaveExpression={onSaveExpression}
           onClose={() => setReport(null)}
         />

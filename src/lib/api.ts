@@ -1,26 +1,30 @@
-import { type EnglishAccent, type ListeningLine, type SpeechAnalysisReport } from '../types';
+import {
+  type EnglishAccent,
+  type ListeningLine,
+  type RoleplayScenario,
+  type SpeechAnalysisReport,
+  type UserState,
+  type VocabItem,
+} from '../types';
+import {
+  analyzeSpeechLocally,
+  evaluateSentenceLocally,
+  generateLocalChallenge,
+  generateLocalTutorReply,
+  generateLocalWeeklyReport,
+  lookupWordLocally,
+} from './localEngine';
+import { generateWithOptionalLocalModel, getLocalModelState } from './localModel';
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
-  }
-  return data as T;
-}
+/**
+ * ZERO-COST LOCAL API FACADE (€0)
+ * Every function runs entirely in the user's browser via Layer 1 (rule-based linguistic engine)
+ * and optionally Layer 2 (cached on-device WebGPU/WASM model via Transformers.js).
+ * No paid API keys, no remote inference, no billing.
+ */
 
-export async function checkHealth(): Promise<{ ok: boolean; aiReady: boolean }> {
-  try {
-    const res = await fetch('/api/health');
-    if (!res.ok) return { ok: false, aiReady: false };
-    return await res.json();
-  } catch {
-    return { ok: false, aiReady: false };
-  }
+export async function checkHealth(): Promise<{ ok: boolean; aiReady: boolean; zeroCost: boolean }> {
+  return { ok: true, aiReady: true, zeroCost: true };
 }
 
 export async function sendChatTurn(payload: {
@@ -28,36 +32,52 @@ export async function sendChatTurn(payload: {
   scenario: string;
   accent: EnglishAccent;
   level: string;
-  mode: 'conversation' | 'roleplay';
+  mode: 'conversation' | 'roleplay' | 'debate';
   roleplayRole?: string;
+  roleplayScenario?: RoleplayScenario | null;
   userWeaknesses?: string[];
-}): Promise<{ reply: string }> {
-  return postJson('/api/chat', payload);
+}): Promise<{ reply: string; source: 'local-rules' | 'local-model' }> {
+  // Optional Layer 2: if user downloaded and enabled the on-device Transformers.js model
+  if (getLocalModelState().status === 'ready' && payload.messages.length > 0) {
+    const lastUser = payload.messages[payload.messages.length - 1]?.text || '';
+    const sys = `You are a warm, natural ${payload.accent} conversation partner for a ${payload.level} Spanish learner. Topic: ${payload.scenario}. ${payload.roleplayRole ? `Role: ${payload.roleplayRole}.` : ''} Reply in 2 short natural English sentences and end with a thoughtful follow-up question.`;
+    const modelReply = await generateWithOptionalLocalModel(sys, lastUser);
+    if (modelReply) {
+      return { reply: modelReply, source: 'local-model' };
+    }
+  }
+
+  // Layer 1: always-ready structured adaptive engine (€0, instant, works offline)
+  const reply = generateLocalTutorReply({
+    messages: payload.messages,
+    scenario: payload.scenario,
+    accent: payload.accent,
+    mode: payload.mode,
+    roleplayScenario: payload.roleplayScenario,
+    userWeaknesses: payload.userWeaknesses,
+  });
+  return { reply, source: 'local-rules' };
 }
 
-export async function transcribeAudio(audioBase64: string, mimeType: string): Promise<{ transcript: string }> {
-  return postJson('/api/transcribe', { audioBase64, mimeType });
+export async function transcribeAudio(_audioBase64: string, _mimeType: string): Promise<{ transcript: string }> {
+  // Zero-cost guarantee: never upload recordings to paid transcription APIs.
+  // Live transcription uses browser-native SpeechRecognition in the UI; if unsupported,
+  // users can replay their local audio recording and type/edit their transcript manually.
+  return { transcript: '' };
 }
 
-export async function generateSpeech(payload: {
+export async function generateSpeech(_payload: {
   text: string;
   accent?: string;
   style?: string;
 }): Promise<{ audioBase64: string; mimeType: string }> {
-  return postJson('/api/tts', payload);
+  throw new Error('Paid server TTS is disabled. Using free browser-native SpeechSynthesis.');
 }
 
 export async function generateDialogueSpeech(
-  lines: ListeningLine[]
+  _lines: ListeningLine[]
 ): Promise<{ audioBase64: string; mimeType: string }> {
-  const speakerMap = new Map<string, string>();
-  lines.forEach((l) => {
-    if (!speakerMap.has(l.speaker)) speakerMap.set(l.speaker, l.voice);
-  });
-  return postJson('/api/tts-dialogue', {
-    lines: lines.map((l) => ({ speaker: l.speaker, text: l.text, style: l.style })),
-    speakers: Array.from(speakerMap.entries()).map(([speaker, voice]) => ({ speaker, voice })),
-  });
+  throw new Error('Paid dialogue TTS is disabled. Using free browser-native multi-voice SpeechSynthesis.');
 }
 
 export async function analyzeSpeech(payload: {
@@ -69,12 +89,23 @@ export async function analyzeSpeech(payload: {
   audioMimeType?: string;
   level: string;
 }): Promise<SpeechAnalysisReport> {
-  return postJson('/api/analyze-speech', payload);
+  if (!payload.transcript.trim() || payload.transcript.trim().split(/\s+/).length < 3) {
+    throw new Error('Please speak or type at least a short sentence (3+ words) for local analysis.');
+  }
+  return analyzeSpeechLocally({
+    transcript: payload.transcript,
+    prompt: payload.prompt,
+    mode: payload.mode,
+    durationSeconds: payload.durationSeconds,
+    hasLocalAudio: Boolean(payload.audioBase64),
+    level: payload.level,
+  });
 }
 
 export async function lookupContextualWord(
   word: string,
-  contextSentence: string
+  contextSentence: string,
+  userVocab: VocabItem[] = []
 ): Promise<{
   expression: string;
   ipa?: string;
@@ -86,7 +117,7 @@ export async function lookupContextualWord(
   example: string;
   collocations?: string[];
 }> {
-  return postJson('/api/lookup-word', { word, contextSentence });
+  return lookupWordLocally(word, contextSentence, userVocab);
 }
 
 export async function evaluateProducedSentence(payload: {
@@ -100,10 +131,10 @@ export async function evaluateProducedSentence(payload: {
   naturalUpgrade: string;
   spanishNote?: string;
 }> {
-  return postJson('/api/evaluate-sentence', payload);
+  return evaluateSentenceLocally(payload);
 }
 
-export async function generateWeeklyReport(historySummary: Record<string, unknown>): Promise<{
+export async function generateWeeklyReport(state: UserState): Promise<{
   headline: string;
   whatImproved: string;
   biggestWeaknesses: string;
@@ -112,14 +143,15 @@ export async function generateWeeklyReport(historySummary: Record<string, unknow
   fluencyVerdict: string;
   nextWeekFocus: string;
 }> {
-  return postJson('/api/weekly-report', { historySummary });
+  return generateLocalWeeklyReport(state);
 }
 
 export async function generateFreshChallenge(payload: {
-  topic: string;
+  topic?: string;
   level: string;
   weaknesses: string[];
 }): Promise<{
+  id: string;
   title: string;
   category: string;
   level: string;
@@ -129,5 +161,5 @@ export async function generateFreshChallenge(payload: {
   targetExpressions: string[];
   guidingAngles: string[];
 }> {
-  return postJson('/api/generate-challenge', payload);
+  return generateLocalChallenge(payload);
 }

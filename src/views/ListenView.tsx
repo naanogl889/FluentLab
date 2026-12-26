@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bookmark, Check, Loader2, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
-import { type ListeningExercise, type UserState, type VocabItem } from '../types';
+import { type ListeningExercise, type UserState, type VocabItem, type VoicePreferences } from '../types';
 import { LISTENING_EXERCISES } from '../data/listening';
-import { generateDialogueSpeech, lookupContextualWord } from '../lib/api';
-import { base64WavToObjectUrl, speakWithGeminiOrBrowser, stopAllAudio } from '../lib/audio';
+import { lookupContextualWord } from '../lib/api';
+import {
+  isSpeechPaused,
+  pauseSpeech,
+  resumeSpeech,
+  speakDialogueLines,
+  speakWithGeminiOrBrowser,
+  stopAllAudio,
+} from '../lib/audio';
 import { AudioWaveform } from '../components/AudioWaveform';
+import { VoiceSettingsControl } from '../components/VoiceSettingsControl';
 
 const COVER_PODCAST = '/src/assets/images/fluent_cover_podcast_1798241536998.jpg';
 const COVER_BUSINESS = '/src/assets/images/fluent_cover_business_1798241537608.jpg';
@@ -20,31 +28,36 @@ function getCoverArt(format: ListeningExercise['format']): string {
   return COVER_PODCAST;
 }
 
-type ListenStage = 'first' | 'second' | 'transcript' | 'analysis' | 'shadow';
+type ListenStage = 'first' | 'second' | 'transcript' | 'gapfill' | 'analysis' | 'shadow';
 
 interface ListenViewProps {
   state: UserState;
   onComplete: (id: string, title: string, scorePercent: number) => void;
   onSaveExpression: (item: Omit<VocabItem, 'id' | 'repetitions' | 'intervalDays' | 'easeFactor' | 'dueDate'>) => void;
+  onUpdateVoicePrefs: (patch: Partial<VoicePreferences>) => void;
 }
 
-export function ListenView({ state, onComplete, onSaveExpression }: ListenViewProps) {
+export function ListenView({ state, onComplete, onSaveExpression, onUpdateVoicePrefs }: ListenViewProps) {
   const [selectedId, setSelectedId] = useState(LISTENING_EXERCISES[0].id);
   const [accentFilter, setAccentFilter] = useState<string>('All');
   const [stage, setStage] = useState<ListenStage>('first');
-  const [speed, setSpeed] = useState<number>(1.0);
+  const voicePrefs: VoicePreferences = state.voicePrefs || {
+    selectedVoiceURI: '',
+    speechRate: 1.0,
+    preferOnDeviceRecognition: true,
+  };
+  const [speed, setSpeed] = useState<number>(voicePrefs.speechRate || 1.0);
   const [showSubtitles, setShowSubtitles] = useState(false);
   const [showSpanish, setShowSpanish] = useState(false);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [gapAnswers, setGapAnswers] = useState<Record<number, string>>({});
+  const [gapChecked, setGapChecked] = useState(false);
   const [savedExpressions, setSavedExpressions] = useState<Set<string>>(new Set());
 
-  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({});
-  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [audioError, setAudioError] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [activeLineIdx, setActiveLineIdx] = useState<number>(-1);
+  const [audioNote, setAudioNote] = useState<string | null>(null);
 
   const [lookupResult, setLookupResult] = useState<{
     expression: string;
@@ -69,70 +82,63 @@ export function ListenView({ state, onComplete, onSaveExpression }: ListenViewPr
   useEffect(() => {
     return () => {
       stopAllAudio();
-      audioRef.current?.pause();
     };
   }, []);
 
-  useEffect(() => {
-    if (audioRef.current) audioRef.current.playbackRate = speed;
-  }, [speed]);
-
   const handleSelectExercise = (id: string) => {
     stopAllAudio();
-    audioRef.current?.pause();
     setIsPlaying(false);
-    setCurrentTime(0);
-    setDuration(0);
+    setIsPaused(false);
+    setActiveLineIdx(-1);
     setSelectedId(id);
     setStage('first');
     setShowSubtitles(false);
     setShowSpanish(false);
     setAnswers({});
+    setGapAnswers({});
+    setGapChecked(false);
     setLookupResult(null);
-    setAudioError(null);
+    setAudioNote(null);
   };
 
-  const handlePlayDialogue = async () => {
-    setAudioError(null);
-    const el = audioRef.current;
-    if (isPlaying && el) {
-      el.pause();
-      setIsPlaying(false);
+  const handlePlayDialogue = () => {
+    if (isPlaying && !isPaused) {
+      pauseSpeech();
+      setIsPaused(true);
+      return;
+    }
+    if (isPlaying && isPaused && isSpeechPaused()) {
+      resumeSpeech();
+      setIsPaused(false);
       return;
     }
 
-    if (audioUrls[exercise.id] && el) {
-      el.playbackRate = speed;
-      await el.play().catch(() => {});
-      setIsPlaying(true);
-      return;
+    setAudioNote(null);
+    const { speakerCountVoices } = speakDialogueLines(exercise.lines, {
+      accent: exercise.accent,
+      rate: speed,
+      voiceURI: voicePrefs.selectedVoiceURI,
+      onStart: () => {
+        setIsPlaying(true);
+        setIsPaused(false);
+      },
+      onLineChange: (idx) => setActiveLineIdx(idx),
+      onEnd: () => {
+        setIsPlaying(false);
+        setIsPaused(false);
+        setActiveLineIdx(-1);
+      },
+    });
+    if (speakerCountVoices === 1) {
+      setAudioNote('Your browser currently provides 1 English voice, so speakers use subtle pitch variation. €0 native audio.');
     }
+  };
 
-    setIsLoadingAudio(true);
-    try {
-      const { audioBase64, mimeType } = await generateDialogueSpeech(exercise.lines);
-      const url = base64WavToObjectUrl(audioBase64, mimeType);
-      setAudioUrls((prev) => ({ ...prev, [exercise.id]: url }));
-      setTimeout(() => {
-        if (audioRef.current) {
-          audioRef.current.src = url;
-          audioRef.current.playbackRate = speed;
-          void audioRef.current.play();
-          setIsPlaying(true);
-        }
-      }, 60);
-    } catch (e) {
-      setAudioError(`${(e as Error).message} — Playing with browser speech.`);
-      const combined = exercise.lines.map((l) => l.text.replace(/\|\w+\||<\w+>/g, '')).join(' ');
-      void speakWithGeminiOrBrowser(combined, {
-        accent: exercise.accent,
-        rate: speed,
-        onStart: () => setIsPlaying(true),
-        onEnd: () => setIsPlaying(false),
-      });
-    } finally {
-      setIsLoadingAudio(false);
-    }
+  const handleRestartDialogue = () => {
+    stopAllAudio();
+    setIsPlaying(false);
+    setIsPaused(false);
+    window.setTimeout(() => handlePlayDialogue(), 80);
   };
 
   const handleWordClick = async (rawWord: string, contextSentence: string) => {
@@ -141,7 +147,7 @@ export function ListenView({ state, onComplete, onSaveExpression }: ListenViewPr
     setIsLookingUp(true);
     setLookupResult(null);
     try {
-      const res = await lookupContextualWord(clean, contextSentence);
+      const res = await lookupContextualWord(clean, contextSentence, state.vocab);
       setLookupResult(res);
     } catch {
       setLookupResult(null);
@@ -279,65 +285,32 @@ export function ListenView({ state, onComplete, onSaveExpression }: ListenViewPr
             <AudioWaveform active={isPlaying} bars={16} tone="lime" height={34} />
           </div>
 
-          <audio
-            ref={audioRef}
-            src={audioUrls[exercise.id]}
-            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-            onEnded={() => setIsPlaying(false)}
-            className="hidden"
-          />
-
-          {duration > 0 && (
-            <div className="space-y-1">
-              <input
-                type="range"
-                min={0}
-                max={duration}
-                step={0.1}
-                value={currentTime}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (audioRef.current) audioRef.current.currentTime = val;
-                  setCurrentTime(val);
-                }}
-                className="w-full studio-slider"
-                aria-label="Audio timeline"
-              />
-              <div className="flex justify-between text-[11px] font-mono text-slate-300 tabular-nums">
-                <span>{Math.floor(currentTime)}s</span>
-                <span>{Math.floor(duration)}s</span>
-              </div>
-            </div>
-          )}
-
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={handlePlayDialogue}
-              disabled={isLoadingAudio}
-              className="min-h-[46px] px-6 rounded-2xl bg-[#C7F36B] hover:bg-[#D5F984] text-[#151B35] text-sm font-bold inline-flex items-center gap-2 cursor-pointer btn-press disabled:opacity-60"
+              className="min-h-[46px] px-6 rounded-2xl bg-[#C7F36B] hover:bg-[#D5F984] text-[#151B35] text-sm font-bold inline-flex items-center gap-2 cursor-pointer btn-press"
             >
-              {isLoadingAudio ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : isPlaying ? (
+              {isPlaying && !isPaused ? (
                 <Pause className="w-4 h-4 fill-current" />
               ) : (
                 <Play className="w-4 h-4 fill-current" />
               )}
-              {isLoadingAudio ? 'Synthesizing…' : isPlaying ? 'Pause' : 'Play episode'}
+              {isPlaying && !isPaused ? 'Pause' : isPaused ? 'Resume' : 'Play dialogue (€0)'}
+            </button>
+
+            <button
+              onClick={handleRestartDialogue}
+              className="min-h-[44px] px-3.5 rounded-2xl bg-white/12 hover:bg-white/20 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Restart
             </button>
 
             <button
               onClick={() => {
-                if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
+                const next = speed === 1 ? 1.15 : speed === 1.15 ? 0.8 : 1;
+                setSpeed(next);
+                onUpdateVoicePrefs({ speechRate: next });
               }}
-              className="min-h-[44px] px-3.5 rounded-2xl bg-white/12 hover:bg-white/20 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> -5s
-            </button>
-
-            <button
-              onClick={() => setSpeed((s) => (s === 1 ? 1.15 : s === 1.15 ? 0.8 : 1))}
               className="min-h-[44px] px-3.5 rounded-2xl bg-white/12 hover:bg-white/20 text-xs font-mono font-bold cursor-pointer tabular-nums"
             >
               {speed.toFixed(2).replace('.00', '')}x
@@ -353,12 +326,17 @@ export function ListenView({ state, onComplete, onSaveExpression }: ListenViewPr
             </button>
           </div>
 
-          {audioError && <p className="text-xs text-[#FFAD9F]">{audioError}</p>}
+          {audioNote && <p className="text-[11px] text-indigo-200">{audioNote}</p>}
 
           {showSubtitles && (
             <div className="rounded-2xl bg-white/10 p-4 space-y-2 text-xs text-slate-100">
               {exercise.lines.map((l, i) => (
-                <p key={i} className="leading-relaxed">
+                <p
+                  key={i}
+                  className={`leading-relaxed px-2 py-1 rounded-lg transition-colors ${
+                    activeLineIdx === i ? 'bg-[#C7F36B]/20 text-white' : ''
+                  }`}
+                >
                   <strong className="text-[#C7F36B]">{l.speaker}:</strong> {cleanText(l.text)}
                 </p>
               ))}
@@ -367,15 +345,27 @@ export function ListenView({ state, onComplete, onSaveExpression }: ListenViewPr
         </div>
       </section>
 
-      {/* 5-Step Guided Sequence */}
+      {/* Browser-Native Voice Picker & Speed Control */}
+      <VoiceSettingsControl
+        voicePrefs={{ ...voicePrefs, speechRate: speed }}
+        accent={exercise.accent}
+        onChange={(patch) => {
+          if (patch.speechRate !== undefined) setSpeed(patch.speechRate);
+          onUpdateVoicePrefs(patch);
+        }}
+        compact
+      />
+
+      {/* 6-Step Guided Sequence with Gap-fill */}
       <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#141A33] border border-slate-200/80 dark:border-white/8 overflow-x-auto no-scrollbar shadow-card">
         {(
           [
             ['first', '01 First listen'],
             ['second', '02 Deep listen'],
             ['transcript', '03 Dictionary'],
-            ['analysis', '04 Connected speech'],
-            ['shadow', '05 Shadow line'],
+            ['gapfill', '04 Gap-fill'],
+            ['analysis', '05 Connected speech'],
+            ['shadow', '06 Shadow line'],
           ] as Array<[ListenStage, string]>
         ).map(([id, label]) => (
           <button
@@ -550,6 +540,71 @@ export function ListenView({ state, onComplete, onSaveExpression }: ListenViewPr
             )}
           </div>
         )}
+
+        {stage === 'gapfill' && (() => {
+          const items = exercise.lines.slice(0, 4).map((line) => {
+            const plain = cleanText(line.text);
+            const candidates = plain
+              .split(/\s+/)
+              .map((w) => w.replace(/[^a-zA-Z'-]/g, ''))
+              .filter((w) => w.length >= 6);
+            const target = candidates[Math.min(1, Math.max(0, candidates.length - 1))] || candidates[0] || '';
+            const masked = target ? plain.replace(new RegExp(`\\b${target}\\b`, 'i'), '________') : plain;
+            return { speaker: line.speaker, plain, target, masked };
+          }).filter((it) => it.target.length >= 4);
+
+          return (
+            <div className="space-y-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Listen to each line and fill in the missing key word — sharpens connected-speech decoding offline.
+              </p>
+              <div className="space-y-3">
+                {items.map((it, idx) => {
+                  const userVal = (gapAnswers[idx] || '').trim().toLowerCase();
+                  const correct = userVal === it.target.toLowerCase();
+                  return (
+                    <div key={idx} className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#4567F5] dark:text-[#86A0FF]">{it.speaker}</span>
+                        <button
+                          onClick={() => speakWithGeminiOrBrowser(it.plain, { accent: exercise.accent, voiceURI: voicePrefs.selectedVoiceURI, rate: speed })}
+                          className="p-1.5 rounded-lg bg-[#EBF0FF] dark:bg-[#1E2A5C] text-[#4567F5] cursor-pointer"
+                          aria-label="Listen to line"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-sm text-[#151B35] dark:text-white leading-relaxed">{it.masked}</p>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={gapAnswers[idx] || ''}
+                          onChange={(e) => {
+                            setGapAnswers((prev) => ({ ...prev, [idx]: e.target.value }));
+                            setGapChecked(false);
+                          }}
+                          placeholder="Missing word…"
+                          className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141A33] text-xs text-[#151B35] dark:text-white"
+                        />
+                        {gapChecked && (
+                          <span className={`text-xs font-bold ${correct ? 'text-[#2F9E44] dark:text-[#C7F36B]' : 'text-[#C94834] dark:text-[#FF9E8D]'}`}>
+                            {correct ? 'Correct' : it.target}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                onClick={() => setGapChecked(true)}
+                className="min-h-[42px] px-5 rounded-xl bg-[#C7F36B] text-[#151B35] text-xs font-bold cursor-pointer btn-press"
+              >
+                Check gap-fill
+              </button>
+            </div>
+          );
+        })()}
 
         {stage === 'analysis' && (
           <div className="space-y-6">

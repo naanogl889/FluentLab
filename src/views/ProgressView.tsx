@@ -10,21 +10,38 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Award, Clock, Flame, Headphones, Loader2, Mic, Moon, Sun, Trophy, Wand2 } from 'lucide-react';
-import { type CEFRLevel, type EnglishAccent, type SessionDuration, type UserState } from '../types';
+import { Award, Clock, Download, Flame, Headphones, Loader2, Mic, Moon, Sun, Trophy, Upload, Wand2 } from 'lucide-react';
+import { type CEFRLevel, type EnglishAccent, type SessionDuration, type UserState, type VoicePreferences } from '../types';
 import { BADGE_DEFINITIONS } from '../data/plan';
 import { generateWeeklyReport } from '../lib/api';
-import { getSkillDelta } from '../lib/coach';
+import { getMonthlyMinutes, getSkillDelta } from '../lib/coach';
+import { parseAndValidateBackup } from '../lib/db';
 import { ProgressRing } from '../components/ProgressRing';
+import { LocalAIControlCard } from '../components/LocalAIControlCard';
+import { VoiceSettingsControl } from '../components/VoiceSettingsControl';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 interface ProgressViewProps {
   state: UserState;
-  onUpdateProfile: (patch: Partial<Pick<UserState, 'name' | 'dailyGoalMinutes' | 'preferredAccent' | 'targetLevel'>>) => void;
+  storageBackend?: 'indexeddb' | 'localstorage';
+  onUpdateProfile: (patch: Partial<Pick<UserState, 'name' | 'dailyGoalMinutes' | 'preferredAccent' | 'targetLevel' | 'learningObjectives'>>) => void;
+  onUpdateVoicePrefs: (patch: Partial<VoicePreferences>) => void;
   onToggleTheme: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (incoming: Partial<UserState>) => void;
   onResetProgress: () => void;
 }
 
-export function ProgressView({ state, onUpdateProfile, onToggleTheme, onResetProgress }: ProgressViewProps) {
+export function ProgressView({
+  state,
+  storageBackend = 'indexeddb',
+  onUpdateProfile,
+  onUpdateVoicePrefs,
+  onToggleTheme,
+  onExportBackup,
+  onImportBackup,
+  onResetProgress,
+}: ProgressViewProps) {
   const [weeklyReport, setWeeklyReport] = useState<{
     headline: string;
     whatImproved: string;
@@ -37,10 +54,21 @@ export function ProgressView({ state, onUpdateProfile, onToggleTheme, onResetPro
   const [isLoadingReport, setIsLoadingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [chartPeriod, setChartPeriod] = useState<'weekly' | 'monthly'>('weekly');
+  const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const voicePrefs: VoicePreferences = state.voicePrefs || {
+    selectedVoiceURI: '',
+    speechRate: 1.0,
+    preferOnDeviceRecognition: true,
+  };
 
   const overallScore = Math.round(
     (state.skills.speaking + state.skills.listening + state.skills.vocabulary + state.skills.grammar) / 4
   );
+  const monthlyMinutes = getMonthlyMinutes(state);
+  const weeklyGoalMin = state.dailyGoalMinutes * 5;
+  const weeklyGoalPct = Math.min(100, Math.round((state.weeklyMinutes / weeklyGoalMin) * 100));
   const masteredCount = state.vocab.filter((v) => v.mastered).length;
 
   const skillPairs = [
@@ -68,24 +96,29 @@ export function ProgressView({ state, onUpdateProfile, onToggleTheme, onResetPro
     setIsLoadingReport(true);
     setReportError(null);
     try {
-      const res = await generateWeeklyReport({
-        currentLevel: state.currentLevel,
-        targetLevel: state.targetLevel,
-        skills: state.skills,
-        streakDays: state.streakDays,
-        weeklyMinutes: state.weeklyMinutes,
-        totalMinutes: state.totalMinutes,
-        conversationsCount: state.conversationsCount,
-        masteredExpressions: state.vocab.filter((v) => v.mastered).map((v) => v.expression),
-        recurringMistakes: state.recurringMistakes.map((m) => `${m.pattern}: "${m.exampleBad}" -> "${m.exampleBetter}"`),
-        recentHistory: state.history.slice(0, 6).map((h) => `${h.type}: ${h.title} (${h.score ?? 'done'})`),
-      });
+      const res = await generateWeeklyReport(state);
       setWeeklyReport(res);
     } catch (e) {
       setReportError((e as Error).message);
     } finally {
       setIsLoadingReport(false);
     }
+  };
+
+  const handleImportFile = async (file: File | null) => {
+    if (!file) return;
+    setBackupFeedback(null);
+    const raw = await file.text();
+    const res = parseAndValidateBackup(raw);
+    if (!res.ok) {
+      setBackupFeedback({ ok: false, text: res.error });
+      return;
+    }
+    onImportBackup(res.state);
+    setBackupFeedback({
+      ok: true,
+      text: `Restored backup (${res.summary.vocab} vocab items, ${res.summary.history} history entries, ${res.summary.completedDays} days done).`,
+    });
   };
 
   return (
@@ -107,12 +140,12 @@ export function ProgressView({ state, onUpdateProfile, onToggleTheme, onResetPro
             <span className="text-[10px] font-medium text-indigo-200/80">Perf. index</span>
           </div>
           <div className="space-y-1 min-w-0">
-            <p className="text-xs font-semibold text-[#C7F36B]">Estimated current level (orientative)</p>
+            <p className="text-xs font-semibold text-[#C7F36B]">Estimated CEFR level (orientative, not certified)</p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
               {state.currentLevel} → {state.targetLevel}
             </h1>
             <p className="text-xs sm:text-sm text-indigo-100/85 tabular-nums">
-              {state.totalMinutes}m total · {state.weeklyMinutes}m this week · {state.xp} XP
+              {state.weeklyMinutes}m this wk · {monthlyMinutes}m this mo · {state.totalMinutes}m total · {state.xp} XP
             </p>
           </div>
         </div>
@@ -245,35 +278,174 @@ export function ProgressView({ state, onUpdateProfile, onToggleTheme, onResetPro
         </div>
       </section>
 
+      {/* Full 5-Skill Performance Indices */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {[
+          { label: 'Speaking', value: state.skills.speaking, tone: 'text-[#6A4DF2] dark:text-[#C5B9FF]' },
+          { label: 'Listening', value: state.skills.listening, tone: 'text-[#2E4FD4] dark:text-[#9CB3FF]' },
+          { label: 'Vocabulary', value: state.skills.vocabulary, tone: 'text-[#3B6200] dark:text-[#C7F36B]' },
+          { label: 'Grammar', value: state.skills.grammar, tone: 'text-[#D94D38] dark:text-[#FF9E8D]' },
+          {
+            label: 'Pronunciation',
+            value: state.skills.pronunciation,
+            tone: 'text-[#151B35] dark:text-slate-200',
+          },
+        ].map((sk) => (
+          <div
+            key={sk.label}
+            className="rounded-2xl bg-white dark:bg-[#141A33] border border-slate-200/80 dark:border-white/8 p-3.5 shadow-card space-y-1"
+          >
+            <p className={`text-[11px] font-bold ${sk.tone}`}>{sk.label}</p>
+            {sk.value !== null ? (
+              <p className="font-display text-xl font-bold text-[#151B35] dark:text-white tabular-nums">
+                {sk.value}
+                <span className="text-[11px] font-normal text-slate-400">/100</span>
+              </p>
+            ) : (
+              <p className="text-[11px] font-medium text-slate-400 leading-snug pt-0.5">
+                Record audio to measure
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Distinct metric breakdown note */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-500 dark:text-slate-400">Weekly goal</span>
+          <span className="font-mono font-bold text-[#4567F5] dark:text-[#86A0FF] tabular-nums">{weeklyGoalPct}%</span>
+        </div>
+        <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-500 dark:text-slate-400">Monthly time</span>
+          <span className="font-mono font-bold text-[#151B35] dark:text-white tabular-nums">{monthlyMinutes}m</span>
+        </div>
+        <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-500 dark:text-slate-400">Vocab mastered</span>
+          <span className="font-mono font-bold text-[#3B6200] dark:text-[#C7F36B] tabular-nums">
+            {masteredCount}/{state.vocab.length}
+          </span>
+        </div>
+        <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-500 dark:text-slate-400">Accumulated XP</span>
+          <span className="font-mono font-bold text-[#6A4DF2] dark:text-[#C5B9FF] tabular-nums">{state.xp} XP</span>
+        </div>
+      </div>
+
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 rounded-3xl bg-white dark:bg-[#141A33] border border-slate-200/80 dark:border-white/8 p-6 shadow-card">
-          <h2 className="font-display text-base font-bold text-[#151B35] dark:text-white mb-4">
-            Skill growth trajectory
-          </h2>
-          <div className="h-[230px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={state.weeklySnapshots} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="violetArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#8067F8" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="#8067F8" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="blueArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#4567F5" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#4567F5" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                <YAxis domain={[55, 100]} tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Area type="monotone" dataKey="speaking" name="Speaking" stroke="#8067F8" strokeWidth={3} fill="url(#violetArea)" />
-                <Area type="monotone" dataKey="listening" name="Listening" stroke="#4567F5" strokeWidth={2.5} fill="url(#blueArea)" />
-                <Area type="monotone" dataKey="vocabulary" name="Vocabulary" stroke="#82C91E" strokeWidth={2} fill="none" />
-              </AreaChart>
-            </ResponsiveContainer>
+        <div className="lg:col-span-7 rounded-3xl bg-white dark:bg-[#141A33] border border-slate-200/80 dark:border-white/8 p-5 sm:p-6 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#151B35] dark:text-white">
+                Skill evolution ({chartPeriod})
+              </h2>
+              <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 text-[#6A4DF2] dark:text-[#C5B9FF]">
+                  <span className="w-2 h-2 rounded-full bg-[#8067F8]" /> Speaking
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#2E4FD4] dark:text-[#9CB3FF]">
+                  <span className="w-2 h-2 rounded-full bg-[#4567F5]" /> Listening
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#3B6200] dark:text-[#C7F36B]">
+                  <span className="w-2 h-2 rounded-full bg-[#82C91E]" /> Vocabulary
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-0.5 p-1 rounded-xl bg-[#F7F8FC] dark:bg-[#0F152B]">
+              {(['weekly', 'monthly'] as const).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setChartPeriod(p)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold capitalize cursor-pointer ${
+                    chartPeriod === p
+                      ? 'bg-white dark:bg-[#4567F5] text-[#151B35] dark:text-white shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {(() => {
+            const chartData =
+              chartPeriod === 'weekly'
+                ? state.weeklySnapshots
+                : state.weeklySnapshots.length >= 4
+                ? [
+                    {
+                      label: 'Last mo',
+                      speaking: Math.round(
+                        state.weeklySnapshots.slice(-4, -2).reduce((a, b) => a + b.speaking, 0) /
+                          Math.max(1, state.weeklySnapshots.slice(-4, -2).length)
+                      ),
+                      listening: Math.round(
+                        state.weeklySnapshots.slice(-4, -2).reduce((a, b) => a + b.listening, 0) /
+                          Math.max(1, state.weeklySnapshots.slice(-4, -2).length)
+                      ),
+                      vocabulary: Math.round(
+                        state.weeklySnapshots.slice(-4, -2).reduce((a, b) => a + b.vocabulary, 0) /
+                          Math.max(1, state.weeklySnapshots.slice(-4, -2).length)
+                      ),
+                      grammar: Math.round(
+                        state.weeklySnapshots.slice(-4, -2).reduce((a, b) => a + b.grammar, 0) /
+                          Math.max(1, state.weeklySnapshots.slice(-4, -2).length)
+                      ),
+                      minutes: state.weeklySnapshots.slice(-4, -2).reduce((a, b) => a + b.minutes, 0),
+                    },
+                    {
+                      label: 'This mo',
+                      speaking: state.skills.speaking,
+                      listening: state.skills.listening,
+                      vocabulary: state.skills.vocabulary,
+                      grammar: state.skills.grammar,
+                      minutes: state.weeklySnapshots.slice(-2).reduce((a, b) => a + b.minutes, 0),
+                    },
+                  ]
+                : [];
+
+            if (chartData.length < 2) {
+              return (
+                <div className="h-[220px] rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] flex items-center justify-center text-center px-6">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+                    {chartPeriod === 'monthly'
+                      ? `Not enough monthly history yet (${state.weeklySnapshots.length} recorded week${
+                          state.weeklySnapshots.length === 1 ? '' : 's'
+                        } — 4 needed for an honest monthly comparison).`
+                      : 'Complete sessions across at least 2 weeks to plot your real trend.'}
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="h-[230px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="violetArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#8067F8" stopOpacity={0.32} />
+                        <stop offset="95%" stopColor="#8067F8" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="blueArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#4567F5" stopOpacity={0.2} />
+                        <stop offset="95%" stopColor="#4567F5" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                    <YAxis domain={[55, 100]} tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Area type="monotone" dataKey="speaking" name="Speaking" stroke="#8067F8" strokeWidth={3} fill="url(#violetArea)" />
+                    <Area type="monotone" dataKey="listening" name="Listening" stroke="#4567F5" strokeWidth={2.5} fill="url(#blueArea)" />
+                    <Area type="monotone" dataKey="vocabulary" name="Vocabulary" stroke="#82C91E" strokeWidth={2} fill="none" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="lg:col-span-5 rounded-3xl bg-white dark:bg-[#141A33] border border-slate-200/80 dark:border-white/8 p-5 sm:p-6 shadow-card">
@@ -465,35 +637,95 @@ export function ProgressView({ state, onUpdateProfile, onToggleTheme, onResetPro
           </div>
         </div>
 
-        <div className="pt-3 border-t border-slate-100 dark:border-white/8 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            All learning history and SM-2 schedules save automatically in your browser.
-          </p>
-          {confirmReset ? (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  onResetProgress();
-                  setConfirmReset(false);
-                }}
-                className="min-h-[36px] px-3.5 rounded-xl bg-[#FF8A75] text-[#151B35] text-xs font-bold cursor-pointer"
-              >
-                Confirm reset
-              </button>
-              <button
-                onClick={() => setConfirmReset(false)}
-                className="min-h-[36px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold cursor-pointer"
-              >
-                Cancel
-              </button>
+        <div className="pt-2">
+          <VoiceSettingsControl
+            voicePrefs={voicePrefs}
+            accent={state.preferredAccent}
+            onChange={onUpdateVoicePrefs}
+            showPlaybackControls
+          />
+        </div>
+
+        {/* JSON Backup / Export / Import + Offline App Install */}
+        <div className="pt-4 border-t border-slate-100 dark:border-white/8 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#151B35] dark:text-white">
+                Local memory & JSON backup ({storageBackend === 'indexeddb' ? 'IndexedDB' : 'Local fallback'})
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                All progress, mistakes, voice settings, and SM-2 schedules stay on your device (€0, zero cloud bills). Export JSON anytime to transfer between devices.
+              </p>
             </div>
-          ) : (
-            <button onClick={() => setConfirmReset(true)} className="text-xs font-semibold text-slate-500 hover:text-[#D94D38] cursor-pointer">
-              Reset local progress
+            <PWAInstallButton compact />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={onExportBackup}
+              className="min-h-[40px] px-4 rounded-xl bg-[#151B35] dark:bg-[#C7F36B] text-white dark:text-[#151B35] text-xs font-bold inline-flex items-center gap-2 cursor-pointer btn-press"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export JSON backup
             </button>
+
+            <label className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-[#F7F8FC] dark:bg-[#0F152B] text-xs font-bold text-[#151B35] dark:text-white inline-flex items-center gap-2 cursor-pointer btn-press">
+              <Upload className="w-3.5 h-3.5 text-[#4567F5]" />
+              Import JSON backup
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  void handleImportFile(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+
+            {confirmReset ? (
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  onClick={() => {
+                    onResetProgress();
+                    setConfirmReset(false);
+                  }}
+                  className="min-h-[36px] px-3.5 rounded-xl bg-[#FF8A75] text-[#151B35] text-xs font-bold cursor-pointer"
+                >
+                  Confirm reset
+                </button>
+                <button
+                  onClick={() => setConfirmReset(false)}
+                  className="min-h-[36px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmReset(true)}
+                className="ml-auto text-xs font-semibold text-slate-500 hover:text-[#D94D38] cursor-pointer"
+              >
+                Reset local progress
+              </button>
+            )}
+          </div>
+
+          {backupFeedback && (
+            <p
+              className={`text-xs font-semibold ${
+                backupFeedback.ok ? 'text-[#2F9E44] dark:text-[#C7F36B]' : 'text-[#C94834] dark:text-[#FF9E8D]'
+              }`}
+            >
+              {backupFeedback.text}
+            </p>
           )}
         </div>
       </section>
+
+      {/* Two-Layer Zero-Cost Local AI Engine Status & Optional WebGPU Model */}
+      <LocalAIControlCard />
     </div>
   );
 }

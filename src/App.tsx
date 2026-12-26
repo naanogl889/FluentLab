@@ -20,6 +20,8 @@ import { ProgressView } from './views/ProgressView';
 import { DailySessionRunner } from './components/DailySessionRunner';
 import { DiagnosticModal } from './components/DiagnosticModal';
 import { FluentLogo } from './components/FluentLogo';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Home; accentText: string; activeBg: string }> = [
   { id: 'home', label: 'Home', icon: Home, accentText: 'text-[#4567F5] dark:text-[#86A0FF]', activeBg: 'bg-[#EBF0FF] dark:bg-[#1E2A5C]' },
@@ -114,6 +116,8 @@ export default function App() {
             </div>
           </div>
 
+          <PWAInstallButton compact />
+
           <button
             onClick={store.toggleTheme}
             className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
@@ -192,6 +196,7 @@ export default function App() {
                   onSaveReport={store.recordSpeechReport}
                   onSaveExpression={store.saveNewVocabItem}
                   onChangeAccent={store.setPreferredAccent}
+                  onUpdateVoicePrefs={store.updateVoicePrefs}
                 />
               )}
               {tab === 'listen' && (
@@ -199,13 +204,18 @@ export default function App() {
                   state={state}
                   onComplete={store.recordListeningCompletion}
                   onSaveExpression={store.saveNewVocabItem}
+                  onUpdateVoicePrefs={store.updateVoicePrefs}
                 />
               )}
               {tab === 'progress' && (
                 <ProgressView
                   state={state}
+                  storageBackend={store.storageBackend}
                   onUpdateProfile={store.updateProfile}
+                  onUpdateVoicePrefs={store.updateVoicePrefs}
                   onToggleTheme={store.toggleTheme}
+                  onExportBackup={store.exportBackup}
+                  onImportBackup={store.importBackup}
                   onResetProgress={store.resetProgress}
                 />
               )}
@@ -262,6 +272,9 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Offline status indicator */}
+      <OfflineIndicator />
 
       {/* Diagnostic Modal */}
       {showDiagnostic && (

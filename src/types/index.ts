@@ -168,9 +168,17 @@ export interface SpeechAnalysisReport {
   whatYouDidWell: string;
   mainMistakes: Array<{
     category: string;
+    isMistake?: boolean;
     whatYouSaid: string;
     better: string;
     explanation: string;
+    moreNatural?: string;
+    example?: string;
+    practiceExercise?: {
+      prompt: string;
+      expected: string;
+      hint?: string;
+    };
   }>;
   soundMoreNatural: Array<{
     insteadOf: string;
@@ -183,6 +191,9 @@ export interface SpeechAnalysisReport {
     example: string;
   }>;
   fillerWordsDetected?: string[];
+  repeatedWords?: Array<{ word: string; count: number; alternatives: string[] }>;
+  evaluationSource?: 'local-rules' | 'local-model';
+  limitationsNote?: string;
   mainFocusForTomorrow: string;
   wordsPerMinute: number | null;
   wordCount: number;
@@ -252,6 +263,12 @@ export interface RecurringMistake {
   lastSeen: string;
 }
 
+export interface VoicePreferences {
+  selectedVoiceURI: string;
+  speechRate: number;
+  preferOnDeviceRecognition: boolean;
+}
+
 export interface UserState {
   name: string;
   nativeLanguage: string;
@@ -273,11 +290,14 @@ export interface UserState {
   skills: SkillScores;
   weakestSkill: 'Speaking' | 'Listening' | 'Vocabulary' | 'Grammar';
   personalFocusText: string;
+  learningObjectives?: string[];
+  voicePrefs?: VoicePreferences;
   history: SessionHistoryItem[];
   weeklySnapshots: WeeklySnapshot[];
   speechReports: SpeechAnalysisReport[];
   recurringMistakes: RecurringMistake[];
   vocab: VocabItem[];
   unlockedBadges: string[];
+  rewardedKeys?: string[];
   theme: 'light' | 'dark';
 }

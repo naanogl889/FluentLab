@@ -4,8 +4,15 @@ import { type SpeechAnalysisReport, type UserState, type VocabItem } from '../ty
 import { FOURTEEN_DAY_PLAN } from '../data/plan';
 import { LISTENING_EXERCISES } from '../data/listening';
 import { SPEAKING_CHALLENGES } from '../data/speaking';
-import { analyzeSpeech, evaluateProducedSentence, transcribeAudio } from '../lib/api';
-import { blobToBase64, getSupportedAudioMimeType, speakWithGeminiOrBrowser, stopAllAudio } from '../lib/audio';
+import { analyzeSpeech, evaluateProducedSentence } from '../lib/api';
+import {
+  blobToBase64,
+  formatSpeechRecognitionError,
+  getBrowserSpeechRecognition,
+  getSupportedAudioMimeType,
+  speakWithGeminiOrBrowser,
+  stopAllAudio,
+} from '../lib/audio';
 import { getAdaptiveSessionPlan } from '../lib/sm2';
 import { SpeechReportCard } from './SpeechReportCard';
 import { AudioWaveform } from './AudioWaveform';
@@ -43,6 +50,8 @@ export function DailySessionRunner({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const transcriptRef = useRef('');
   const chunksRef = useRef<Blob[]>([]);
   const startRef = useRef<number>(0);
 
@@ -57,6 +66,14 @@ export function DailySessionRunner({
   const toggleMic = async () => {
     setErrorMsg(null);
     if (isRecording && recorderRef.current) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore
+        }
+        recognitionRef.current = null;
+      }
       const rec = recorderRef.current;
       const dur = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
       rec.onstop = async () => {
@@ -64,15 +81,14 @@ export function DailySessionRunner({
         const blob = new Blob(chunksRef.current, { type: mime });
         rec.stream.getTracks().forEach((t) => t.stop());
         setIsRecording(false);
-        setIsWorking(true);
-        try {
-          const base64 = await blobToBase64(blob);
-          setAudioData({ base64, mime });
-          const { transcript } = await transcribeAudio(base64, mime);
-          setSpeakTranscript(transcript);
-          if (transcript.trim()) {
+        const liveText = transcriptRef.current.trim();
+        const base64 = await blobToBase64(blob);
+        setAudioData({ base64, mime });
+        if (liveText.split(/\s+/).length >= 3) {
+          setIsWorking(true);
+          try {
             const report = await analyzeSpeech({
-              transcript,
+              transcript: liveText,
               prompt: challenge.prompt,
               mode: 'daily_session',
               durationSeconds: dur,
@@ -82,11 +98,13 @@ export function DailySessionRunner({
             });
             setSpeechReport(report);
             onSaveReport(report);
+          } catch (e) {
+            setErrorMsg((e as Error).message);
+          } finally {
+            setIsWorking(false);
           }
-        } catch (e) {
-          setErrorMsg((e as Error).message);
-        } finally {
-          setIsWorking(false);
+        } else {
+          setErrorMsg('Audio recorded locally. Add or edit your transcript below and tap "Analyze response" (€0 local engine).');
         }
       };
       rec.stop();
@@ -95,6 +113,7 @@ export function DailySessionRunner({
 
     try {
       stopAllAudio();
+      transcriptRef.current = '';
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = getSupportedAudioMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -106,6 +125,34 @@ export function DailySessionRunner({
       recorderRef.current = recorder;
       startRef.current = Date.now();
       setIsRecording(true);
+
+      const Recognition = getBrowserSpeechRecognition();
+      if (Recognition) {
+        try {
+          const sr = new Recognition();
+          sr.lang = state.preferredAccent.includes('American') ? 'en-US' : 'en-GB';
+          sr.continuous = true;
+          sr.interimResults = true;
+          sr.onresult = (event) => {
+            let final = '';
+            for (let i = 0; i < event.results.length; i++) {
+              final += event.results[i][0].transcript + ' ';
+            }
+            const clean = final.trim();
+            transcriptRef.current = clean;
+            setSpeakTranscript(clean);
+          };
+          sr.onerror = (ev) => {
+            if (ev?.error && ev.error !== 'aborted') {
+              setErrorMsg(formatSpeechRecognitionError(ev.error));
+            }
+          };
+          sr.start();
+          recognitionRef.current = sr;
+        } catch {
+          // Optional
+        }
+      }
     } catch {
       setErrorMsg('Microphone unavailable. Type your answer below to continue.');
     }
@@ -392,56 +439,165 @@ export function DailySessionRunner({
           </>
         )}
 
-        {step === 4 && (
-          <div className="relative text-center space-y-5 py-8 animate-xp-pop overflow-hidden">
-            {/* Lightweight CSS celebration burst */}
-            <div className="pointer-events-none absolute left-1/2 top-16 w-0 h-0" aria-hidden="true">
-              {[
-                { tx: '-68px', ty: '-52px', rot: '45deg', c: '#C7F36B' },
-                { tx: '64px', ty: '-56px', rot: '-40deg', c: '#8067F8' },
-                { tx: '-42px', ty: '-74px', rot: '110deg', c: '#FF8A75' },
-                { tx: '40px', ty: '-76px', rot: '-90deg', c: '#4567F5' },
-                { tx: '-88px', ty: '-12px', rot: '70deg', c: '#4567F5' },
-                { tx: '88px', ty: '-14px', rot: '-65deg', c: '#C7F36B' },
-                { tx: '-16px', ty: '-88px', rot: '140deg', c: '#8067F8' },
-                { tx: '18px', ty: '-84px', rot: '-130deg', c: '#FF8A75' },
-              ].map((dot, idx) => (
-                <span
-                  key={idx}
-                  className="absolute w-2.5 h-2.5 rounded-sm animate-confetti"
-                  style={
-                    {
-                      backgroundColor: dot.c,
-                      '--tx': dot.tx,
-                      '--ty': dot.ty,
-                      '--rot': dot.rot,
-                    } as CSSProperties
-                  }
-                />
-              ))}
-            </div>
-            <div className="relative z-10 w-16 h-16 rounded-3xl bg-[#C7F36B] text-[#151B35] flex items-center justify-center mx-auto shadow-lg">
-              <Check className="w-8 h-8" strokeWidth={2.8} />
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="font-display text-3xl font-bold text-[#151B35] dark:text-white">Mission complete!</h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                Day {plan.day} ({allocation.total} min) is saved and your next focus is ready.
-              </p>
-            </div>
-            <p className="inline-block font-mono text-sm font-bold bg-[#EFEDFF] dark:bg-[#231F4D] text-[#6A4DF2] dark:text-[#C5B9FF] px-4 py-1.5 rounded-xl tabular-nums">
-              +120 XP · {state.streakDays}-day streak
-            </p>
-            <div>
+        {step === 4 && (() => {
+          const alreadyCompleted =
+            state.completedDays.includes(plan.day) || (state.rewardedKeys || []).includes(`daily:${plan.day}`);
+          const nextPlan = FOURTEEN_DAY_PLAN[(state.currentDayIndex + 1) % FOURTEEN_DAY_PLAN.length];
+          const todayExprs = plan.vocabIds
+            .map((id) => state.vocab.find((v) => v.id === id))
+            .filter((v): v is VocabItem => Boolean(v));
+          const mistakesToRemember =
+            speechReport && speechReport.mainMistakes.length > 0
+              ? speechReport.mainMistakes.slice(0, 3).map((m) => ({
+                  label: m.category,
+                  bad: m.whatYouSaid,
+                  better: m.better,
+                }))
+              : state.recurringMistakes.slice(0, 2).map((rm) => ({
+                  label: rm.pattern,
+                  bad: rm.exampleBad,
+                  better: rm.exampleBetter,
+                }));
+
+          return (
+            <div className="relative space-y-6 py-4 animate-xp-pop overflow-hidden">
+              {/* Lightweight CSS celebration burst */}
+              <div className="pointer-events-none absolute left-1/2 top-12 w-0 h-0" aria-hidden="true">
+                {[
+                  { tx: '-74px', ty: '-48px', rot: '45deg', c: '#C7F36B' },
+                  { tx: '70px', ty: '-52px', rot: '-40deg', c: '#8067F8' },
+                  { tx: '-46px', ty: '-70px', rot: '110deg', c: '#FF8A75' },
+                  { tx: '44px', ty: '-72px', rot: '-90deg', c: '#4567F5' },
+                  { tx: '-94px', ty: '-8px', rot: '70deg', c: '#4567F5' },
+                  { tx: '94px', ty: '-10px', rot: '-65deg', c: '#C7F36B' },
+                ].map((dot, idx) => (
+                  <span
+                    key={idx}
+                    className="absolute w-2.5 h-2.5 rounded-sm animate-confetti"
+                    style={
+                      {
+                        backgroundColor: dot.c,
+                        '--tx': dot.tx,
+                        '--ty': dot.ty,
+                        '--rot': dot.rot,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+
+              <div className="text-center space-y-2.5 relative z-10">
+                <div className="w-14 h-14 rounded-2xl bg-[#C7F36B] text-[#151B35] flex items-center justify-center mx-auto shadow-lg">
+                  <Check className="w-7 h-7" strokeWidth={2.8} />
+                </div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#151B35] dark:text-white">
+                  Great work, {state.name}!
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  Plan day {plan.day} of 14 completed · {state.streakDays}-day streak
+                </p>
+              </div>
+
+              {/* Crisp Real Metrics Row */}
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="rounded-2xl bg-[#EBF0FF] dark:bg-[#172554] p-3">
+                  <p className="font-display text-lg sm:text-xl font-bold text-[#151B35] dark:text-white tabular-nums">
+                    {allocation.total}m
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#2E4FD4] dark:text-[#9CB3FF]">Practice</p>
+                </div>
+                <div className="rounded-2xl bg-[#F0FBD4] dark:bg-[#233217] p-3">
+                  <p className="font-display text-lg sm:text-xl font-bold text-[#151B35] dark:text-white tabular-nums">
+                    5/5
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#3B6200] dark:text-[#C7F36B]">Activities</p>
+                </div>
+                <div className="rounded-2xl bg-[#EFEDFF] dark:bg-[#231F4D] p-3">
+                  <p className="font-display text-lg sm:text-xl font-bold text-[#151B35] dark:text-white tabular-nums">
+                    {alreadyCompleted ? '0' : '+120'}
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#5A3FE0] dark:text-[#C5B9FF]">
+                    {alreadyCompleted ? 'Replay XP' : 'XP earned'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Today you improved */}
+              <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] p-4 space-y-2">
+                <p className="text-xs font-bold text-[#151B35] dark:text-white">Today you trained</p>
+                <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#EBF0FF] text-[#2E4FD4] dark:bg-[#172554] dark:text-[#9CB3FF]">
+                    Listening comprehension ({allocation.listeningMin}m)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#EFEDFF] text-[#5A3FE0] dark:bg-[#231F4D] dark:text-[#C5B9FF]">
+                    Spontaneous speaking ({allocation.speakingMin}m)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#F0FBD4] text-[#3B6200] dark:bg-[#233217] dark:text-[#C7F36B]">
+                    Natural expressions ({allocation.vocabMin}m)
+                  </span>
+                </div>
+              </div>
+
+              {/* New Expressions from Today */}
+              {todayExprs.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-[#3B6200] dark:text-[#C7F36B]">
+                    Expressions from today’s session
+                  </p>
+                  <div className="divide-y divide-slate-100 dark:divide-white/8 rounded-2xl border border-slate-200/70 dark:border-white/8 px-4">
+                    {todayExprs.map((v) => (
+                      <div key={v.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#151B35] dark:text-white truncate">{v.expression}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{v.meaningEs}</p>
+                        </div>
+                        <button
+                          onClick={() => speakWithGeminiOrBrowser(v.expression, { accent: state.preferredAccent })}
+                          className="p-2 rounded-xl bg-[#EBF0FF] dark:bg-[#1E2A5C] text-[#4567F5] dark:text-[#86A0FF] cursor-pointer shrink-0"
+                          aria-label={`Pronounce ${v.expression}`}
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Mistakes to Remember */}
+              {mistakesToRemember.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-[#D94D38] dark:text-[#FF9E8D]">Mistakes to remember</p>
+                  <div className="space-y-2">
+                    {mistakesToRemember.map((m, idx) => (
+                      <div key={idx} className="rounded-2xl bg-[#FFF1EE] dark:bg-[#3A1F24] p-3.5 space-y-0.5 text-xs">
+                        <p className="font-bold text-[#C94834] dark:text-[#FF9E8D]">{m.label}</p>
+                        <p className="text-slate-600 dark:text-slate-300 line-through">“{m.bad}”</p>
+                        <p className="font-bold text-[#151B35] dark:text-white">“{m.better}”</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Tomorrow's Recommendation */}
+              <div className="rounded-2xl bg-[#151B35] text-white p-4 space-y-1">
+                <p className="text-[11px] font-bold text-[#C7F36B]">
+                  Tomorrow’s focus · Plan day {nextPlan.day}
+                </p>
+                <p className="font-display text-base font-bold leading-snug">{nextPlan.title}</p>
+                <p className="text-xs text-slate-300 leading-snug">{nextPlan.focusNote}</p>
+              </div>
+
               <button
                 onClick={() => onFinishSession(plan.day, allocation.total, plan.title)}
-                className="min-h-[48px] px-8 rounded-2xl bg-gradient-to-r from-[#4567F5] to-[#8067F8] text-white text-sm font-bold shadow-glow-blue cursor-pointer btn-press"
+                className="w-full min-h-[48px] px-8 rounded-2xl bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-sm font-bold shadow-lg cursor-pointer btn-press"
               >
-                Back to dashboard
+                {alreadyCompleted ? 'Back to dashboard' : 'Save progress & return home'}
               </button>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

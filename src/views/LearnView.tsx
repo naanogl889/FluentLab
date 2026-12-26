@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { type GrammarLesson, type UserState, type VocabCategory, type VocabItem } from '../types';
 import { GRAMMAR_LESSONS } from '../data/learn';
-import { getDueVocab, type ReviewQuality } from '../lib/sm2';
+import { getClozeSentence, getDueVocab, getSmartReviewQueue, type ReviewQuality } from '../lib/sm2';
 import { getCategoryMasteryPct } from '../lib/coach';
 import { evaluateProducedSentence } from '../lib/api';
 import { speakWithGeminiOrBrowser } from '../lib/audio';
@@ -29,6 +29,10 @@ export function LearnView({ state, onReviewVocab, onCompleteGrammar }: LearnView
   const [section, setSection] = useState<'vocab' | 'grammar'>('vocab');
   const [categoryFilter, setCategoryFilter] = useState<'All' | VocabCategory>('All');
   const [cardFlipped, setCardFlipped] = useState(false);
+  const [recallMode, setRecallMode] = useState(true);
+  const [recallInput, setRecallInput] = useState('');
+  const [recallChecked, setRecallChecked] = useState<'exact' | 'close' | 'miss' | null>(null);
+  const [showHint, setShowHint] = useState(false);
   const [userSentence, setUserSentence] = useState('');
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evalResult, setEvalResult] = useState<{
@@ -50,19 +54,48 @@ export function LearnView({ state, onReviewVocab, onCompleteGrammar }: LearnView
   } | null>(null);
 
   const dueItems = getDueVocab(state.vocab);
+  const mistakePatterns = state.recurringMistakes.map((m) => m.pattern);
+  const smartQueue = getSmartReviewQueue(state.vocab, mistakePatterns);
   const masteredCount = state.vocab.filter((v) => v.mastered).length;
   const vocabPct = Math.round((masteredCount / Math.max(1, state.vocab.length)) * 100);
   const grammarPct = Math.round((state.completedGrammarIds.length / GRAMMAR_LESSONS.length) * 100);
 
   const activePool =
     categoryFilter === 'All'
-      ? dueItems.length > 0
-        ? dueItems
-        : state.vocab
-      : state.vocab.filter((v) => v.category === categoryFilter);
+      ? smartQueue
+      : smartQueue.filter((v) => v.category === categoryFilter);
   const currentCard: VocabItem | undefined = activePool[0];
   const activeGrammar: GrammarLesson =
     GRAMMAR_LESSONS.find((g) => g.id === selectedGrammarId) || GRAMMAR_LESSONS[0];
+
+  const isStruggled = currentCard ? currentCard.easeFactor < 2.4 && !currentCard.mastered : false;
+  const isOverdue = currentCard ? new Date(currentCard.dueDate).getTime() <= Date.now() : false;
+  const clozePrompt = currentCard ? getClozeSentence(currentCard.example, currentCard.expression) : '';
+
+  const normalizePhrase = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/^to\s+/, '')
+      .replace(/\b(something|someone)\b/g, '')
+      .replace(/[’']/g, "'")
+      .replace(/[^a-z0-9'\s-]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const handleCheckRecall = () => {
+    if (!currentCard || !recallInput.trim()) return;
+    const guess = normalizePhrase(recallInput);
+    const target = normalizePhrase(currentCard.expression);
+    if (guess === target || target.includes(guess) && guess.length >= Math.max(4, target.length - 4)) {
+      setRecallChecked('exact');
+      setCardFlipped(true);
+    } else {
+      const targetWords = target.split(' ').filter((w) => w.length >= 3);
+      const matched = targetWords.filter((w) => guess.includes(w));
+      setRecallChecked(matched.length >= Math.max(1, Math.ceil(targetWords.length * 0.5)) ? 'close' : 'miss');
+      setCardFlipped(true);
+    }
+  };
 
   const categories: Array<'All' | VocabCategory> = [
     'All',
@@ -185,6 +218,9 @@ export function LearnView({ state, onReviewVocab, onCompleteGrammar }: LearnView
     if (!currentCard) return;
     onReviewVocab(currentCard.id, quality);
     setCardFlipped(false);
+    setRecallInput('');
+    setRecallChecked(null);
+    setShowHint(false);
     setUserSentence('');
     setEvalResult(null);
     setEvalError(null);
@@ -314,45 +350,147 @@ export function LearnView({ state, onReviewVocab, onCompleteGrammar }: LearnView
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-7 rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#141A33] border border-slate-200/80 dark:border-white/8 p-4 sm:p-6 shadow-card space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <span className="text-[11px] sm:text-xs font-bold text-[#3B6200] dark:text-[#C7F36B] bg-[#F0FBD4] dark:bg-[#233217] px-2.5 py-1 rounded-xl">
-                    {currentCard.category} · {currentCard.level} · {currentCard.register}
-                  </span>
-                  <button
-                    onClick={() => speakWithGeminiOrBrowser(currentCard.expression, { accent: state.preferredAccent })}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-[#EBF0FF] dark:bg-[#1E2A5C] text-[#4567F5] dark:text-[#86A0FF] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer btn-press shrink-0"
-                  >
-                    <Volume2 className="w-4 h-4" /> Pronounce
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] sm:text-xs font-bold text-[#3B6200] dark:text-[#C7F36B] bg-[#F0FBD4] dark:bg-[#233217] px-2.5 py-1 rounded-xl">
+                      {currentCard.category} · {currentCard.level}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-1 rounded-lg ${
+                        isStruggled
+                          ? 'bg-[#FFF1EE] text-[#C94834] dark:bg-[#3A1F24] dark:text-[#FF9E8D]'
+                          : isOverdue
+                          ? 'bg-[#EFEDFF] text-[#5A3FE0] dark:bg-[#231F4D] dark:text-[#C5B9FF]'
+                          : 'bg-slate-100 text-slate-600 dark:bg-white/8 dark:text-slate-300'
+                      }`}
+                    >
+                      {isStruggled ? 'Priority: struggled' : isOverdue ? 'Due now' : 'Upcoming'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        setRecallMode((v) => !v);
+                        setCardFlipped(false);
+                        setRecallChecked(null);
+                        setShowHint(false);
+                      }}
+                      className="min-h-[36px] px-3 rounded-xl bg-slate-100 dark:bg-white/8 text-[11px] font-bold text-[#151B35] dark:text-white cursor-pointer btn-press"
+                    >
+                      {recallMode ? 'Recall cue' : 'Classic card'}
+                    </button>
+                    <button
+                      onClick={() => speakWithGeminiOrBrowser(currentCard.expression, { accent: state.preferredAccent })}
+                      disabled={recallMode && !cardFlipped}
+                      className="min-h-[36px] px-3 rounded-xl bg-[#EBF0FF] dark:bg-[#1E2A5C] text-[#4567F5] dark:text-[#86A0FF] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer btn-press shrink-0 disabled:opacity-40"
+                    >
+                      <Volume2 className="w-4 h-4" /> Audio
+                    </button>
+                  </div>
                 </div>
 
                 <div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#151B35] dark:text-white leading-tight">
-                    {currentCard.expression}
-                  </h2>
-
-                  {cardFlipped ? (
-                    <div className="mt-5 space-y-4 pt-5 border-t border-slate-100 dark:border-white/8 animate-fade-up">
-                      <div>
-                        <p className="text-xs font-bold text-[#4567F5] dark:text-[#86A0FF]">Spanish meaning</p>
-                        <p className="mt-0.5 text-base font-bold text-[#151B35] dark:text-white">
-                          {currentCard.meaningEs}
+                  {recallMode && !cardFlipped ? (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] p-4 space-y-2 border border-slate-200/70 dark:border-white/8">
+                        <p className="text-[11px] font-bold text-[#6A4DF2] dark:text-[#C5B9FF]">
+                          Active recall · Fill from memory
+                        </p>
+                        <p className="text-sm font-medium text-[#151B35] dark:text-white leading-relaxed">
+                          “{clozePrompt}”
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Situation: {currentCard.productionPrompt}
                         </p>
                       </div>
-                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {currentCard.explanationEn}
-                      </p>
-                      <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] p-4 space-y-1">
-                        <p className="text-sm font-medium text-[#151B35] dark:text-white">“{currentCard.example}”</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{currentCard.contextNote}</p>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={recallInput}
+                          onChange={(e) => setRecallInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCheckRecall();
+                            }
+                          }}
+                          placeholder="Type the natural C1 expression…"
+                          className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-[#F7F8FC] dark:bg-[#0F152B] text-sm text-[#151B35] dark:text-white focus:outline-none focus:border-[#4567F5]"
+                        />
+                        <button
+                          onClick={handleCheckRecall}
+                          disabled={!recallInput.trim()}
+                          className="min-h-[44px] px-5 rounded-xl bg-[#C7F36B] hover:bg-[#D5F984] text-[#151B35] text-xs font-bold cursor-pointer btn-press disabled:opacity-40 whitespace-nowrap"
+                        >
+                          Check recall
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs">
+                        <button
+                          onClick={() => setShowHint((v) => !v)}
+                          className="font-semibold text-[#4567F5] dark:text-[#86A0FF] hover:underline cursor-pointer"
+                        >
+                          {showHint ? `Hint: ${currentCard.meaningEs}` : 'Need a hint?'}
+                        </button>
+                        <button
+                          onClick={() => setCardFlipped(true)}
+                          className="font-semibold text-slate-500 hover:text-[#151B35] dark:hover:text-white cursor-pointer"
+                        >
+                          Reveal answer
+                        </button>
                       </div>
                     </div>
                   ) : (
-                    <button
-                      onClick={() => setCardFlipped(true)}
-                      className="mt-5 min-h-[46px] px-6 rounded-2xl bg-[#C7F36B] hover:bg-[#D5F984] text-[#151B35] text-sm font-bold inline-flex items-center gap-2 cursor-pointer btn-press"
-                    >
-                      <RotateCw className="w-4 h-4" /> Reveal meaning & nuance
-                    </button>
+                    <>
+                      {recallChecked && (
+                        <div
+                          className={`mb-3 rounded-xl px-3.5 py-2.5 text-xs font-bold animate-xp-pop ${
+                            recallChecked === 'exact'
+                              ? 'bg-[#F0FBD4] text-[#2E4F00] dark:bg-[#233217] dark:text-[#C7F36B]'
+                              : recallChecked === 'close'
+                              ? 'bg-[#EBF0FF] text-[#2E4FD4] dark:bg-[#172554] dark:text-[#9CB3FF]'
+                              : 'bg-[#FFF1EE] text-[#C94834] dark:bg-[#3A1F24] dark:text-[#FF9E8D]'
+                          }`}
+                        >
+                          {recallChecked === 'exact'
+                            ? 'Spot on! You retrieved it cleanly from memory.'
+                            : recallChecked === 'close'
+                            ? `Close! You typed "${recallInput}" — compare with the exact phrasing below.`
+                            : `Good attempt. You typed "${recallInput}" — review the exact expression below and rate Hard/Again.`}
+                        </div>
+                      )}
+
+                      <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#151B35] dark:text-white leading-tight">
+                        {currentCard.expression}
+                      </h2>
+
+                      {cardFlipped ? (
+                        <div className="mt-4 space-y-4 pt-4 border-t border-slate-100 dark:border-white/8 animate-fade-up">
+                          <div>
+                            <p className="text-xs font-bold text-[#4567F5] dark:text-[#86A0FF]">Spanish meaning</p>
+                            <p className="mt-0.5 text-base font-bold text-[#151B35] dark:text-white">
+                              {currentCard.meaningEs}
+                            </p>
+                          </div>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {currentCard.explanationEn}
+                          </p>
+                          <div className="rounded-2xl bg-[#F7F8FC] dark:bg-[#0F152B] p-4 space-y-1">
+                            <p className="text-sm font-medium text-[#151B35] dark:text-white">“{currentCard.example}”</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{currentCard.contextNote}</p>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setCardFlipped(true)}
+                          className="mt-5 min-h-[46px] px-6 rounded-2xl bg-[#C7F36B] hover:bg-[#D5F984] text-[#151B35] text-sm font-bold inline-flex items-center gap-2 cursor-pointer btn-press"
+                        >
+                          <RotateCw className="w-4 h-4" /> Reveal meaning & nuance
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
 
