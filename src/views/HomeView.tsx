@@ -32,6 +32,7 @@ import {
 } from '../lib/coach';
 import { ProgressRing } from '../components/ProgressRing';
 import { BlurIn, CountUp, Eyebrow, Marquee, Reveal, RotatingWord } from '../components/design';
+import { CoachOrb, MissionRing, playUiTone, type CoachState } from '../components/coach';
 
 const MISSION_ART = '/src/assets/images/fluent_mission_art_1798241536969.jpg';
 
@@ -90,6 +91,11 @@ export function HomeView({
   const coach = getPersonalizedCoachMessage(state, todayPlan);
   const weaknesses = getTopWeaknesses(state);
   const [expandedWeaknessId, setExpandedWeaknessId] = useState<string>(weaknesses[0]?.id || '');
+  const [coachTap, setCoachTap] = useState(0);
+  const [coachState, setCoachState] = useState<CoachState>('idle');
+  const [ritualStep, setRitualStep] = useState(0);
+  const [phraseFlipped, setPhraseFlipped] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<number>(todayPlan.day);
 
   const weeklyGoalMin = state.dailyGoalMinutes * 5;
   const weeklyPct = Math.min(100, Math.round((state.weeklyMinutes / weeklyGoalMin) * 100));
@@ -197,6 +203,30 @@ export function HomeView({
     allocation.vocabMin +
     allocation.feedbackMin;
 
+  const now = new Date();
+  const greeting = now.getHours() < 7 ? 'Up early' : now.getHours() < 13 ? 'Good morning' : now.getHours() < 21 ? 'Good afternoon' : 'Good evening';
+  const dateLabel = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const todayKey = now.toISOString().slice(0, 10);
+  const todayMinutes = state.history.filter((h) => h.date.slice(0, 10) === todayKey).reduce((sum, h) => sum + h.minutes, 0);
+  const skillAvg = Math.round((state.skills.speaking + state.skills.listening + state.skills.vocabulary + state.skills.grammar) / 4);
+  const nextThreshold = skillAvg >= 90 ? null : skillAvg >= 85 ? { level: 'C2', at: 90 } : skillAvg >= 78 ? { level: 'C1+', at: 85 } : skillAvg >= 70 ? { level: 'C1', at: 78 } : { level: 'B2+', at: 70 };
+  const dueVocab = state.vocab.filter((v) => new Date(v.dueDate).getTime() <= Date.now());
+  const phraseOfDay = dueVocab[0] || state.vocab[now.getDate() % Math.max(1, state.vocab.length)];
+  const coachMessages = [
+    state.personalFocusText,
+    `Your next leap is ${state.weakestSkill}: it sits at ${state.skills[state.weakestSkill.toLowerCase() as 'speaking'|'listening'|'vocabulary'|'grammar']}. Fifteen focused minutes move it more than an hour of grammar drills.`,
+    nextThreshold ? `You are ${nextThreshold.at - skillAvg} points of average from ${nextThreshold.level}. Today's mission is built to close exactly that gap.` : 'You are at the top band. Now it is about sounding effortless.',
+    phraseOfDay ? `Phrase of the day: “${phraseOfDay.expression}”. Flip the card below and say it out loud once.` : 'Say one sentence out loud before you start. Your voice warms up faster than your brain.',
+  ];
+  const tapCoach = () => {
+    playUiTone('tap');
+    setCoachTap((n) => n + 1);
+    setCoachState('speaking');
+    window.setTimeout(() => setCoachState('idle'), 1600);
+  };
+  const selectedPlan = FOURTEEN_DAY_PLAN.find((d) => d.day === selectedDay) || todayPlan;
+  const selectedStatus = state.completedDays.includes(selectedDay) ? 'completed' : selectedDay === todayPlan.day ? 'current' : selectedDay < todayPlan.day ? 'open' : 'locked';
+
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (6 - i));
@@ -217,136 +247,219 @@ export function HomeView({
 
   return (
     <div className="space-y-8 animate-fade-up min-w-0">
-      {/* 1+2. EDITORIAL HERO — one benefit, one dominant CTA (Landingfolio / CTA Gallery),
-          rotating fluency word + blur-in headline (React Bits), mono session label (Codrops) */}
-      <section className="relative overflow-hidden rounded-[28px] bg-[#151B35] text-white shadow-hero">
-        <img
-          src={MISSION_ART}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-right opacity-15 lg:opacity-25 pointer-events-none select-none"
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-          }}
-        />
-        <div className="absolute inset-0 aurora-wash pointer-events-none" aria-hidden="true" />
-        <div className="absolute inset-0 dot-grid opacity-60 pointer-events-none" aria-hidden="true" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#151B35]/95 via-[#151B35]/82 to-[#151B35]/45 pointer-events-none" aria-hidden="true" />
+      {/* V3 MISSION STAGE — immersive daily ritual with a living coach */}
+      <section className="relative overflow-hidden rounded-[30px] bg-[#10152B] text-white shadow-hero">
+        <div className="aurora-blob h-72 w-72 bg-[#8067F8]/45 -top-24 right-[8%]" aria-hidden="true" />
+        <div className="aurora-blob h-64 w-64 bg-[#4567F5]/40 bottom-[-90px] left-[4%]" style={{ animationDelay: '-4s' }} aria-hidden="true" />
+        <div className="aurora-blob h-40 w-40 bg-[#C7F36B]/25 top-[38%] right-[38%]" style={{ animationDelay: '-7s' }} aria-hidden="true" />
+        <div className="absolute inset-0 dot-grid opacity-45 pointer-events-none" aria-hidden="true" />
+        <span className="pointer-events-none absolute -bottom-7 left-2 font-display text-[120px] sm:text-[170px] font-extrabold leading-none text-outline-lime opacity-60 select-none" aria-hidden="true">
+          DAY {String(todayPlan.day).padStart(2, '0')}
+        </span>
 
-        <div className="relative z-10 p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-8 min-w-0 flex flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Eyebrow tone="light">
-                Session {String(todayPlan.day).padStart(2, '0')} / {todayPlan.focusSkill}<span className="hidden sm:inline"> · Plan day {todayPlan.day} of 14</span>
-              </Eyebrow>
-              <div
-                className="flex items-center gap-0.5 p-1 rounded-full bg-white/10 border border-white/10 shrink-0"
-                role="group"
-                aria-label="Daily session duration"
-              >
-                {([10, 15, 20] as SessionDuration[]).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => onChangeDuration(m)}
-                    className={`min-h-[32px] px-3 text-[11px] font-bold rounded-full transition-all cursor-pointer tabular-nums whitespace-nowrap btn-press ${
-                      state.dailyGoalMinutes === m
-                        ? 'bg-[#C7F36B] text-[#151B35]'
-                        : 'text-slate-200 hover:text-white'
-                    }`}
-                  >
-                    {m}m
-                  </button>
-                ))}
+        <div className="relative z-10 p-5 sm:p-8 lg:p-10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.24em] text-[#C7F36B]">
+              {dateLabel} · Mission {String(todayPlan.day).padStart(2, '0')} of 14 · {todayPlan.theme}
+            </p>
+            <div className="flex items-center gap-0.5 p-1 rounded-full bg-white/10 border border-white/10 shrink-0" role="group" aria-label="Daily session duration">
+              {([10, 15, 20] as SessionDuration[]).map((m) => (
+                <button key={m} onClick={() => onChangeDuration(m)}
+                  className={`min-h-[32px] px-3 text-[11px] font-bold rounded-full transition-all cursor-pointer tabular-nums btn-press ${state.dailyGoalMinutes === m ? 'bg-[#C7F36B] text-[#151B35]' : 'text-slate-200 hover:text-white'}`}>
+                  {m}m
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7 min-w-0">
+              <h1 className="font-display font-extrabold tracking-[-0.02em] leading-[0.98] text-[40px] sm:text-6xl lg:text-[68px]">
+                <BlurIn>
+                  {greeting}, {state.name}.
+                  <br />
+                  Speak with <RotatingWord words={['confidence.', 'fluency.', 'precision.', 'ease.']} />
+                </BlurIn>
+              </h1>
+              <p className="mt-4 max-w-xl text-[15px] sm:text-base text-slate-200 leading-relaxed">
+                <strong className="text-white font-semibold">Today: {todayPlan.title}.</strong> {todayPlan.focusNote}
+              </p>
+
+              <div className="mt-6 flex items-start gap-3 max-w-xl">
+                <div className="lg:hidden shrink-0 -mt-1"><CoachOrb state={coachState} size={64} onClick={tapCoach} /></div>
+                <div className="relative flex-1 rounded-2xl rounded-tl-md bg-white/9 border border-white/12 px-4 py-3 backdrop-blur">
+                  <p key={coachTap} className="animate-word-in text-sm leading-relaxed text-slate-100">
+                    {coachMessages[coachTap % coachMessages.length]}
+                  </p>
+                  <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.2em] text-[#C7F36B]">Your coach · tap the orb</p>
+                </div>
+              </div>
+
+              <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-3">
+                <button onClick={() => { playUiTone('tap'); onStartDailySession(); }}
+                  className="cta-primary min-h-[58px] px-8 rounded-full bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-base font-extrabold inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap shadow-[0_18px_36px_-12px_rgba(199,243,107,.65)]">
+                  <Play className="w-5 h-5 fill-[#151B35] shrink-0" />
+                  {signals.todayCompleted ? 'Replay today’s mission' : 'Start today’s mission'}
+                  <ArrowRight className="cta-arrow w-5 h-5 shrink-0" />
+                </button>
+                <button onClick={onOpenDiagnostic}
+                  className="min-h-[52px] px-6 rounded-full border border-white/25 hover:bg-white/10 text-white text-sm font-semibold btn-press cursor-pointer whitespace-nowrap transition-colors">
+                  {state.diagnostic ? 'Retake level check' : 'Check level'}
+                </button>
+                <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 tabular-nums">
+                  {breakdownTotal} min · {alreadyRewardedToday ? 'Replay mode' : '+120 XP'}
+                </span>
               </div>
             </div>
 
-            <h1 className="mt-5 font-display font-bold tracking-[-0.02em] leading-[0.98] text-[42px] sm:text-6xl lg:text-[76px]">
-              <BlurIn>
-                {state.name}, speak
-                <br />
-                English with{' '}
-                <RotatingWord words={['confidence.', 'fluency.', 'precision.', 'ease.']} />
-              </BlurIn>
-            </h1>
-
-            <p className="mt-5 max-w-xl text-[15px] sm:text-base text-slate-200/95 leading-relaxed">
-              <strong className="text-white font-semibold">{todayPlan.title}.</strong>{' '}
-              {todayPlan.focusNote}
-            </p>
-
-            <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-3">
-              <button
-                onClick={onStartDailySession}
-                className="cta-primary min-h-[54px] px-7 rounded-full bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-[15px] font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
-              >
-                <Play className="w-4 h-4 fill-[#151B35] shrink-0" />
-                {signals.todayCompleted ? 'Replay session' : "Start today's session"}
-                <ArrowRight className="cta-arrow w-4.5 h-4.5 shrink-0" />
-              </button>
-              <button
-                onClick={onOpenDiagnostic}
-                className="min-h-[54px] px-6 rounded-full border border-white/25 bg-transparent hover:bg-white/10 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 btn-press cursor-pointer whitespace-nowrap transition-colors"
-              >
-                {state.diagnostic ? 'Retake level check' : 'Check level'}
-              </button>
-              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 tabular-nums sm:ml-1">
-                {breakdownTotal} min · {alreadyRewardedToday ? 'Replay mode' : '+120 XP'}
-              </span>
-            </div>
-
-            {/* Count-up metric strip */}
-            <dl className="mt-9 pt-5 border-t border-white/12 grid grid-cols-4 gap-3 max-w-xl">
-              {[
-                { label: 'Day streak', value: state.streakDays, suffix: '' },
-                { label: 'Total XP', value: state.xp, suffix: '' },
-                { label: 'This week', value: state.weeklyMinutes, suffix: 'm' },
-                { label: 'Session', value: pathProgressPct, suffix: '%' },
-              ].map((metric) => (
-                <div key={metric.label} className="min-w-0">
-                  <dd className="font-display text-2xl sm:text-3xl font-bold leading-none">
-                    <CountUp value={metric.value} suffix={metric.suffix} />
-                  </dd>
-                  <dt className="mt-1.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-[0.18em] text-slate-400">
-                    {metric.label}
-                  </dt>
+            <div className="lg:col-span-5 flex flex-col items-center gap-4">
+              <div className="relative">
+                <MissionRing pct={pathProgressPct} size={196}>
+                  <span className="sr-only">Session {pathProgressPct}% complete</span>
+                </MissionRing>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <CoachOrb state={coachState} size={148} onClick={tapCoach} />
                 </div>
-              ))}
-            </dl>
+              </div>
+              <div className="grid grid-cols-3 gap-2 w-full max-w-sm text-center">
+                {[
+                  { v: `${pathProgressPct}%`, l: 'Mission' },
+                  { v: `${todayMinutes}/${state.dailyGoalMinutes}m`, l: 'Today' },
+                  { v: `${state.streakDays}d`, l: 'Streak' },
+                ].map((m) => (
+                  <div key={m.l} className="rounded-2xl bg-white/8 border border-white/10 px-2 py-2.5 backdrop-blur">
+                    <p className="font-display text-lg font-extrabold leading-none tabular-nums">{m.v}</p>
+                    <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.18em] text-slate-400">{m.l}</p>
+                  </div>
+                ))}
+              </div>
+              {nextThreshold && (
+                <p className="text-center text-xs text-slate-300 max-w-sm leading-relaxed">
+                  Next leap: <strong className="text-[#C7F36B]">{state.weakestSkill}</strong> is your lowest skill.
+                  Average {skillAvg} → <strong className="text-white">{nextThreshold.level} at {nextThreshold.at}</strong>.
+                </p>
+              )}
+            </div>
           </div>
 
-          {/* Numbered session breakdown */}
-          <div className="lg:col-span-4 min-w-0 lg:border-l lg:border-white/12 lg:pl-8 flex flex-col">
+          {/* Ritual steps: tap to preview each act of the mission */}
+          <div className="mt-9 border-t border-white/12 pt-5">
             <div className="flex items-center justify-between gap-3">
-              <Eyebrow tone="light">Today / {breakdownTotal} min</Eyebrow>
-              <ProgressRing
-                value={pathProgressPct}
-                size={54}
-                stroke={5}
-                tone="lime"
-                label={`${pathProgressPct}%`}
-                labelClassName="text-white text-xs"
-                trackClassName="text-white/15"
-              />
+              <Eyebrow tone="light">The ritual · five acts</Eyebrow>
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 tabular-nums">{completedStepsCount}/5 done</span>
             </div>
-            <ol className="mt-4 divide-y divide-white/10">
-              {[
-                { n: '01', label: 'Review', mins: allocation.reviewMin },
-                { n: '02', label: 'Listening', mins: allocation.listeningMin },
-                { n: '03', label: 'Speaking', mins: allocation.speakingMin },
-                { n: '04', label: 'Vocabulary', mins: allocation.vocabMin },
-                { n: '05', label: 'Feedback', mins: allocation.feedbackMin },
-              ].map((item) => (
-                <li key={item.n} className="flex items-baseline gap-3 py-2.5">
-                  <span className="font-mono text-[11px] font-semibold text-[#C7F36B]">{item.n}</span>
-                  <span className="flex-1 text-sm font-medium text-slate-100">{item.label}</span>
-                  <span className="font-mono text-xs text-slate-300 tabular-nums">{item.mins}m</span>
-                </li>
-              ))}
+            <ol className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2.5">
+              {pathNodes.map((node, i) => {
+                const Icon = node.icon;
+                const selected = ritualStep === i;
+                return (
+                  <li key={node.num}>
+                    <button onClick={() => { setRitualStep(i); playUiTone('tap'); }} aria-pressed={selected}
+                      className={`w-full min-h-[76px] sm:min-h-[92px] rounded-2xl px-2 py-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer btn-press transition-all ${selected ? 'bg-[#C7F36B] text-[#151B35] shadow-[0_14px_28px_-12px_rgba(199,243,107,.7)]' : 'bg-white/7 border border-white/10 text-slate-200 hover:bg-white/12'}`}>
+                      <span className={`font-mono text-[9px] font-bold ${selected ? 'text-[#151B35]/60' : 'text-[#C7F36B]'}`}>{node.num}</span>
+                      <Icon className="w-5 h-5" />
+                      <span className="text-[10px] sm:text-xs font-bold leading-tight text-center">{node.title.replace('Quick ', '')}</span>
+                      <span className={`font-mono text-[9px] tabular-nums ${selected ? 'text-[#151B35]/60' : 'text-slate-400'}`}>{node.duration}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
-            <p className="mt-auto pt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 tabular-nums">
-              {completedStepsCount}/5 done · Level {state.currentLevel} → {state.targetLevel}
-            </p>
+            <div key={ritualStep} className="animate-word-in mt-3 flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl bg-white/7 border border-white/10 px-4 py-3.5">
+              <p className="flex-1 text-sm text-slate-100 leading-relaxed">
+                <strong className="text-white">{pathNodes[ritualStep].title}.</strong> {pathNodes[ritualStep].desc}
+                <span className="ml-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C7F36B]">{pathNodes[ritualStep].reward}</span>
+              </p>
+              <button onClick={pathNodes[ritualStep].action} disabled={pathNodes[ritualStep].disabled}
+                className="shrink-0 min-h-[42px] px-5 rounded-full bg-white text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer btn-press disabled:opacity-40">
+                Open act <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Phrase of the day flip + playable 14-day map */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {phraseOfDay && (
+          <div className="lg:col-span-4 phrase-flip">
+            <button onClick={() => { setPhraseFlipped((f) => !f); playUiTone('tap'); }}
+              aria-label={phraseFlipped ? 'Show phrase' : `Reveal meaning of ${phraseOfDay.expression}`}
+              className={`phrase-flip block w-full text-left cursor-pointer ${phraseFlipped ? 'flipped' : ''}`}>
+              <span className="phrase-flip-inner block min-h-[218px]">
+                <span className="phrase-face absolute inset-0 rounded-[24px] bg-gradient-to-br from-[#8067F8] to-[#4567F5] text-white p-5 flex flex-col shadow-glow-violet overflow-hidden">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/75">Phrase of the day · {phraseOfDay.level} · tap to flip</span>
+                  <span className="mt-auto font-display text-[30px] sm:text-4xl font-extrabold leading-[1.05]">“{phraseOfDay.expression}”</span>
+                  <span className="mt-2 text-xs text-white/80">{phraseOfDay.category} · due for review</span>
+                </span>
+                <span className="phrase-face phrase-back rounded-[24px] bg-[#151B35] text-white p-5 flex flex-col shadow-hero overflow-hidden">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#C7F36B]">{phraseOfDay.meaningEs}</span>
+                  <span className="mt-3 text-sm leading-relaxed text-slate-100">{phraseOfDay.explanationEn}</span>
+                  <span className="mt-auto text-sm italic text-slate-300">“{phraseOfDay.example}”</span>
+                </span>
+              </span>
+            </button>
+            <button onClick={() => onNavigate('speak', 'challenge')}
+              className="cta-primary mt-3 w-full min-h-[48px] rounded-full bg-[#151B35] dark:bg-[#C7F36B] text-white dark:text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer">
+              <Mic className="w-4 h-4" /> Say it out loud <ArrowRight className="cta-arrow w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        <div className="lg:col-span-8 relative overflow-hidden rounded-[24px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#111730] p-5 sm:p-6 shadow-card">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <Eyebrow tone="lime">The 14-day expedition</Eyebrow>
+              <h2 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#151B35] dark:text-white">
+                {state.completedDays.length} of 14 missions conquered
+              </h2>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 tabular-nums">
+              {state.xp} XP · {state.totalMinutes} min total
+            </span>
+          </div>
+
+          <div className="relative mt-6">
+            <div className="absolute left-[3.5%] right-[3.5%] top-[26px] h-[3px] rounded-full bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+            <div className="absolute left-[3.5%] top-[26px] h-[3px] rounded-full bg-gradient-to-r from-[#4567F5] via-[#8067F8] to-[#C7F36B] transition-all duration-700"
+              style={{ width: `${Math.min(93, (state.completedDays.length / 14) * 93)}%` }} aria-hidden="true" />
+            <ol className="relative grid grid-cols-7 gap-y-5">
+              {FOURTEEN_DAY_PLAN.map((day) => {
+                const done = state.completedDays.includes(day.day);
+                const current = day.day === todayPlan.day && !done;
+                const locked = day.day > todayPlan.day && !done;
+                const selected = selectedDay === day.day;
+                return (
+                  <li key={day.day} className="flex flex-col items-center">
+                    <button onClick={() => { setSelectedDay(day.day); playUiTone('tap'); }} aria-pressed={selected}
+                      aria-label={`Day ${day.day}: ${day.title}${done ? ', completed' : current ? ', today' : locked ? ', locked' : ''}`}
+                      className={`map-node relative z-10 flex h-[52px] w-[52px] sm:h-14 sm:w-14 items-center justify-center rounded-full font-display text-sm font-extrabold cursor-pointer ${current ? 'map-current bg-[#C7F36B] text-[#151B35]' : done ? 'bg-[#151B35] text-[#C7F36B] dark:bg-[#C7F36B] dark:text-[#151B35]' : 'bg-slate-100 text-slate-400 dark:bg-white/8 dark:text-slate-500'} ${selected ? 'ring-4 ring-[#8067F8]/45' : ''}`}>
+                      {done ? <CheckCircle2 className="w-6 h-6" /> : locked ? <Lock className="w-4 h-4" /> : day.day}
+                    </button>
+                    <span className={`mt-1.5 font-mono text-[9px] uppercase tracking-wider ${current ? 'text-[#3B6200] dark:text-[#C7F36B] font-bold' : 'text-slate-400'}`}>
+                      {current ? 'Today' : `Day ${day.day}`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+
+          <div key={selectedDay} className="animate-word-in mt-5 flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl bg-[#F7F8FC] dark:bg-white/5 border border-slate-200/70 dark:border-white/8 px-4 py-3.5">
+            <div className="flex-1 min-w-0">
+              <p className="font-display font-bold text-[#151B35] dark:text-white">
+                Day {selectedPlan.day} · {selectedPlan.title}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {selectedPlan.theme} · {selectedPlan.focusSkill} focus. {selectedStatus === 'locked' ? 'Complete today’s mission to unlock the road ahead.' : selectedStatus === 'completed' ? 'Conquered. Replay it any time from the mission stage.' : selectedPlan.focusNote}
+              </p>
+            </div>
+            {selectedStatus === 'current' && (
+              <button onClick={onStartDailySession}
+                className="cta-primary shrink-0 min-h-[46px] px-6 rounded-full bg-[#C7F36B] text-[#151B35] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer">
+                <Play className="w-4 h-4 fill-[#151B35]" /> Play day {selectedPlan.day}
+              </button>
+            )}
           </div>
         </div>
       </section>

@@ -22,6 +22,7 @@ import { DiagnosticModal } from './components/DiagnosticModal';
 import { FluentLogo } from './components/FluentLogo';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { CoachOrb, Confetti, SoundToggle, playUiTone } from './components/coach';
 
 const NAV_ITEMS: Array<{ id: NavTab; num: string; label: string; icon: typeof Home; accentText: string; activeBg: string }> = [
   { id: 'home', num: '01', label: 'Home', icon: Home, accentText: 'text-[#4567F5] dark:text-[#86A0FF]', activeBg: 'bg-[#EBF0FF] dark:bg-[#1E2A5C]' },
@@ -40,6 +41,7 @@ export default function App() {
   const [inDailySession, setInDailySession] = useState(false);
   const [showDiagnostic, setShowDiagnostic] = useState(false);
   const [xpToast, setXpToast] = useState<{ id: number; amount: number } | null>(null);
+  const [celebration, setCelebration] = useState<{ day: number; title: string; minutes: number } | null>(null);
   const prevXpRef = useRef<number>(state.xp);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export default function App() {
     if (delta > 0 && delta < 500) {
       const id = Date.now();
       setXpToast({ id, amount: delta });
+      playUiTone(delta >= 100 ? 'celebrate' : 'xp');
       const timer = window.setTimeout(() => {
         setXpToast((cur) => (cur?.id === id ? null : cur));
       }, 2450);
@@ -122,6 +125,7 @@ export default function App() {
 
           <PWAInstallButton compact />
 
+          <SoundToggle dark />
           <button
             onClick={store.toggleTheme}
             className="w-full min-h-[40px] px-3.5 rounded-xl border border-white/12 text-xs font-semibold text-slate-200 hover:bg-white/8 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
@@ -168,6 +172,7 @@ export default function App() {
                 store.completeDailySession(dayNum, mins, title);
                 setInDailySession(false);
                 setTab('home');
+                setCelebration({ day: dayNum, title, minutes: mins });
               }}
               onSaveReport={store.recordSpeechReport}
               onSaveExpression={store.saveNewVocabItem}
@@ -234,7 +239,7 @@ export default function App() {
           key={xpToast.id}
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.2rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 left-1/2 z-50 pointer-events-none animate-xp-toast"
+          className="fixed bottom-[calc(5.2rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 left-1/2 z-50 pointer-events-none animate-xp-toast -translate-x-1/2"
         >
           <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#151B35] text-[#C7F36B] font-mono text-xs font-bold shadow-xl border border-[#C7F36B]/30">
             <Zap className="w-3.5 h-3.5 fill-[#C7F36B]" />
@@ -276,6 +281,30 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Mission-complete celebration */}
+      {celebration && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#0D1124]/72 backdrop-blur-md animate-overlay-in" role="dialog" aria-modal="true" aria-label="Mission complete">
+          <div className="relative w-full max-w-md overflow-hidden rounded-[30px] bg-[#151B35] text-white text-center px-6 py-9 shadow-hero animate-card-in">
+            <div className="aurora-blob h-44 w-44 bg-[#8067F8]/50 -top-16 -right-10" aria-hidden="true" />
+            <div className="aurora-blob h-36 w-36 bg-[#C7F36B]/30 -bottom-14 -left-8" aria-hidden="true" />
+            <Confetti pieces={54} />
+            <div className="relative flex flex-col items-center">
+              <CoachOrb state="celebrate" size={132} />
+              <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.26em] text-[#C7F36B]">Mission {String(celebration.day).padStart(2, '0')} complete</p>
+              <h2 className="mt-2 font-display text-3xl font-extrabold leading-tight">{celebration.title}</h2>
+              <p className="mt-2 text-sm text-slate-300">{celebration.minutes} minutes of real English. Your streak is alive at {state.streakDays} days.</p>
+              <p className="animate-xp-fly mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#C7F36B] px-5 py-2.5 font-mono text-sm font-extrabold text-[#151B35]">
+                <Zap className="w-4 h-4 fill-[#151B35]" /> +120 XP · {state.xp} total
+              </p>
+              <button onClick={() => setCelebration(null)} autoFocus
+                className="cta-primary mt-7 min-h-[52px] px-8 rounded-full bg-white text-[#151B35] text-sm font-extrabold cursor-pointer">
+                See tomorrow’s road
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Offline status indicator */}
       <OfflineIndicator />

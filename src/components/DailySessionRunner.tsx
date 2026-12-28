@@ -1,4 +1,4 @@
-import { type CSSProperties, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Loader2, Mic, Square, Volume2, X } from 'lucide-react';
 import { type SpeechAnalysisReport, type UserState, type VocabItem } from '../types';
 import { FOURTEEN_DAY_PLAN } from '../data/plan';
@@ -16,6 +16,7 @@ import {
 import { getAdaptiveSessionPlan } from '../lib/sm2';
 import { SpeechReportCard } from './SpeechReportCard';
 import { AudioWaveform } from './AudioWaveform';
+import { CoachOrb, MissionRing, playUiTone, type CoachState } from './coach';
 
 interface DailySessionRunnerProps {
   state: UserState;
@@ -48,6 +49,13 @@ export function DailySessionRunner({
   const [vocabSentence, setVocabSentence] = useState('');
   const [vocabEval, setVocabEval] = useState<{ isCorrect: boolean; feedback: string; naturalUpgrade: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setElapsed((e) => e + 1), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  const elapsedLabel = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+  const coachState: CoachState = isRecording ? 'listening' : isWorking ? 'thinking' : step === 4 ? 'celebrate' : 'idle';
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
@@ -204,38 +212,57 @@ export function DailySessionRunner({
 
   return (
     <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6 animate-fade-up min-w-0">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold text-[#4567F5] dark:text-[#86A0FF] tabular-nums">
-            Day {plan.day} mission · {allocation.total} min
-          </p>
-          <h1 className="font-display text-2xl font-bold text-[#151B35] dark:text-white">{plan.title}</h1>
-        </div>
-        <button
-          onClick={() => {
-            stopAllAudio();
-            onExit();
-          }}
-          className="w-10 h-10 rounded-2xl bg-white dark:bg-[#141A33] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer"
-          aria-label="Exit session"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Colorful Segmented Progress Bar */}
-      <div className="grid grid-cols-5 gap-2">
-        {steps.map((s, idx) => (
-          <div key={s.label} className="space-y-1.5">
-            <div className="h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-              <div className={`h-full transition-all duration-500 ${idx <= step ? s.color : ''}`} style={{ width: idx <= step ? '100%' : '0%' }} />
+      {/* Focus ritual header: one mission, one timer, one coach */}
+      <section className="relative overflow-hidden rounded-[28px] bg-[#10152B] text-white shadow-hero">
+        <div className="aurora-blob h-52 w-52 bg-[#8067F8]/45 -top-20 right-[6%]" aria-hidden="true" />
+        <div className="aurora-blob h-40 w-40 bg-[#C7F36B]/25 -bottom-16 left-[10%]" style={{ animationDelay: '-5s' }} aria-hidden="true" />
+        <div className="absolute inset-0 dot-grid opacity-40 pointer-events-none" aria-hidden="true" />
+        <div className="relative z-10 p-5 sm:p-7 flex items-center gap-4 sm:gap-6">
+          <div className="relative hidden sm:block">
+            <MissionRing pct={Math.round(((step + 1) / 5) * 100)} size={118}>
+              <span className="sr-only">Step {step + 1} of 5</span>
+            </MissionRing>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <CoachOrb state={coachState} size={86} />
             </div>
-            <p className={`text-[11px] font-bold truncate ${idx === step ? 'text-[#151B35] dark:text-white' : 'text-slate-400'}`}>
-              {s.label}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#C7F36B] tabular-nums">
+              Focus mode · Day {plan.day} · Act {step + 1} of 5 · {steps[step].label}
+            </p>
+            <h1 className="mt-1.5 font-display text-2xl sm:text-[32px] font-extrabold leading-tight">{plan.title}</h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-300 tabular-nums">
+              {elapsedLabel} in session · planned {allocation.total} min · {plan.theme}
             </p>
           </div>
-        ))}
-      </div>
+          <button
+            onClick={() => { stopAllAudio(); onExit(); }}
+            className="shrink-0 w-10 h-10 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-slate-200 cursor-pointer btn-press"
+            aria-label="Exit session"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <ol className="relative z-10 px-5 sm:px-7 pb-5 grid grid-cols-5 gap-1.5 sm:gap-2.5">
+          {steps.map((s, idx) => {
+            const done = idx < step;
+            const current = idx === step;
+            return (
+              <li key={s.label}>
+                <button
+                  onClick={() => { if (idx < step) { setStep(idx as 0|1|2|3|4); playUiTone('tap'); } }}
+                  disabled={idx >= step}
+                  aria-current={current ? 'step' : undefined}
+                  className={`w-full min-h-[52px] rounded-2xl px-1 py-2 flex flex-col items-center justify-center gap-1 transition-all ${current ? 'bg-[#C7F36B] text-[#151B35]' : done ? 'bg-white/14 text-white cursor-pointer btn-press' : 'bg-white/6 text-slate-500'}`}
+                >
+                  <span className="font-mono text-[9px] font-bold">{done ? '✓' : `0${idx + 1}`}</span>
+                  <span className="text-[10px] sm:text-xs font-bold leading-none">{s.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
 
       {errorMsg && (
         <div className="rounded-2xl border border-[#FF8A75]/40 bg-[#FFF1EE] dark:bg-[#3A1F24] px-4 py-3 text-xs text-[#B73E2B] dark:text-[#FFAD9F]">

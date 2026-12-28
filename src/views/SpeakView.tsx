@@ -42,6 +42,7 @@ import {
 } from '../lib/audio';
 import { SpeechReportCard } from '../components/SpeechReportCard';
 import { AudioWaveform } from '../components/AudioWaveform';
+import { CoachOrb, type CoachState } from '../components/coach';
 import { VoiceSettingsControl } from '../components/VoiceSettingsControl';
 
 const ACCENTS: EnglishAccent[] = [
@@ -552,6 +553,26 @@ export function SpeakView({
   ];
 
   const isLiveChannel = mode === 'conversation' || mode === 'debate';
+  const coachState: CoachState = isRecording
+    ? 'listening'
+    : isTutorThinking || isTranscribing || isAnalyzing
+      ? 'thinking'
+      : isPlayingAudio
+        ? 'speaking'
+        : report
+          ? 'celebrate'
+          : 'idle';
+  const coachLine = isRecording
+    ? `Listening to you · ${recordSeconds}s`
+    : isTutorThinking
+      ? 'Thinking of a natural reply…'
+      : isTranscribing
+        ? 'Transcribing your voice…'
+        : isPlayingAudio
+          ? 'Your partner is speaking'
+          : report
+            ? 'Analysis ready below'
+            : 'Ready when you are';
   const liveMessages = mode === 'debate' ? debateMessages : messages;
   const activeChannel: 'conversation' | 'debate' = mode === 'debate' ? 'debate' : 'conversation';
 
@@ -571,7 +592,9 @@ export function SpeakView({
             </p>
           </div>
 
-          <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
+          <div className="flex flex-col items-center sm:items-end gap-2.5 shrink-0">
+            <CoachOrb state={coachState} size={104} />
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C7F36B] tabular-nums" aria-live="polite">{coachLine}</p>
             <button
               onClick={() => {
                 setMode('conversation');
@@ -686,7 +709,7 @@ export function SpeakView({
             <div className="flex-1 p-5 space-y-3.5 overflow-y-auto max-h-[320px]">
               {liveMessages.length === 0 ? (
                 <div className="h-full min-h-[210px] flex flex-col items-center justify-center text-center space-y-3 px-4">
-                  <AudioWaveform active={false} bars={14} tone="violet" height={38} />
+                  <CoachOrb state={coachState} size={118} />
                   <p className="font-display text-xl font-bold text-white">
                     {mode === 'debate' ? 'Ready to defend your stance?' : 'Step into the conversation'}
                   </p>
