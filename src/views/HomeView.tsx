@@ -15,7 +15,6 @@ import {
   RotateCw,
   Sparkles,
   Trophy,
-  Zap,
 } from 'lucide-react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { type NavTab, type SessionDuration, type UserState } from '../types';
@@ -32,6 +31,7 @@ import {
   getTopWeaknesses,
 } from '../lib/coach';
 import { ProgressRing } from '../components/ProgressRing';
+import { BlurIn, CountUp, Eyebrow, RotatingWord } from '../components/design';
 
 const MISSION_ART = '/src/assets/images/fluent_mission_art_1798241536969.jpg';
 
@@ -201,150 +201,137 @@ export function HomeView({
   const nextLockedBadge = BADGE_DEFINITIONS.find((b) => !state.unlockedBadges.includes(b.id));
 
   return (
-    <div className="space-y-6 animate-fade-up min-w-0">
-      {/* 1. HEADER & PERSONAL GREETING — clearly separating Plan Day vs Streak */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-xl sm:text-2xl lg:text-[28px] font-bold tracking-tight text-[#151B35] dark:text-white leading-tight">
-            Hey {state.name}, ready to practise?
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-semibold text-[#151B35] dark:text-slate-200 tabular-nums">
-              Plan day {todayPlan.day} of 14
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 font-semibold text-[#D94D38] dark:text-[#FF9E8D] tabular-nums">
-              <Flame
-                className={`w-3.5 h-3.5 fill-[#FF8A75] text-[#FF8A75] ${
-                  state.streakDays >= 3 ? 'animate-streak-pulse' : ''
-                }`}
-              />
-              {state.streakDays}-day streak
-            </span>
-          </div>
-        </div>
-
-        <div
-          className="flex items-center gap-0.5 p-1 rounded-xl bg-[#EFEDFF] dark:bg-[#192142] shrink-0"
-          role="group"
-          aria-label="Daily session duration"
-        >
-          {([10, 15, 20] as SessionDuration[]).map((m) => (
-            <button
-              key={m}
-              onClick={() => onChangeDuration(m)}
-              className={`min-h-[34px] px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer tabular-nums whitespace-nowrap btn-press ${
-                state.dailyGoalMinutes === m
-                  ? 'bg-white dark:bg-[#4567F5] text-[#151B35] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-[#151B35] dark:hover:text-white'
-              }`}
-            >
-              {m}m
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 2. DAILY MISSION HERO CARD — clear objective, breakdown & above-the-fold CTA */}
-      <section className="relative overflow-hidden rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#151B35] via-[#1C244A] to-[#2B2763] text-white shadow-hero">
+    <div className="space-y-8 animate-fade-up min-w-0">
+      {/* 1+2. EDITORIAL HERO — one benefit, one dominant CTA (Landingfolio / CTA Gallery),
+          rotating fluency word + blur-in headline (React Bits), mono session label (Codrops) */}
+      <section className="relative overflow-hidden rounded-[28px] bg-[#151B35] text-white shadow-hero">
         <img
           src={MISSION_ART}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-right opacity-20 sm:opacity-30 lg:opacity-40 pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-15 lg:opacity-25 pointer-events-none select-none"
           onError={(e) => {
             e.currentTarget.style.display = 'none';
           }}
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#151B35]/96 via-[#151B35]/88 to-[#151B35]/55 pointer-events-none" />
+        <div className="absolute inset-0 aurora-wash pointer-events-none" aria-hidden="true" />
+        <div className="absolute inset-0 dot-grid opacity-60 pointer-events-none" aria-hidden="true" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#151B35]/95 via-[#151B35]/82 to-[#151B35]/45 pointer-events-none" aria-hidden="true" />
 
-        <div className="relative z-10 p-4 sm:p-6 space-y-3.5 sm:space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1.5 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs font-bold">
-                <span className="inline-flex items-center gap-1.5 text-[#C7F36B]">
-                  <Zap className="w-3.5 h-3.5 fill-[#C7F36B] shrink-0" />
-                  {signals.todayCompleted
-                    ? 'Today’s mission complete'
-                    : `Focus: ${todayPlan.focusSkill} · ${breakdownTotal} min`}
-                </span>
-                <span className="text-slate-300 font-medium tabular-nums">
-                  {alreadyRewardedToday ? 'Replay mode' : '+120 XP reward'}
-                </span>
-              </div>
-
-              <h2 className="font-display text-[21px] sm:text-3xl font-bold tracking-tight text-white leading-[1.18]">
-                {todayPlan.title}
-              </h2>
-
-              <p className="text-[13px] sm:text-sm text-slate-200/90 leading-snug line-clamp-2 max-w-2xl">
-                {todayPlan.focusNote}
-              </p>
-            </div>
-
-            <div className="shrink-0 flex flex-col items-center gap-1">
-              <div className="sm:hidden">
-                <ProgressRing
-                  value={pathProgressPct}
-                  size={52}
-                  stroke={5}
-                  tone="lime"
-                  label={`${pathProgressPct}%`}
-                  labelClassName="text-white text-xs"
-                  trackClassName="text-white/15"
-                />
-              </div>
-              <div className="hidden sm:flex flex-col items-center gap-1 rounded-2xl bg-white/8 backdrop-blur-sm p-3.5 border border-white/10">
-                <ProgressRing
-                  value={pathProgressPct}
-                  size={74}
-                  stroke={6.5}
-                  tone="lime"
-                  label={`${pathProgressPct}%`}
-                  labelClassName="text-white text-lg"
-                  trackClassName="text-white/15"
-                />
-                <span className="text-[11px] font-medium text-slate-200 tabular-nums">
-                  {completedStepsCount}/5 done
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Exact 5-Activity Time Breakdown summing to 10 / 15 / 20 min */}
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-            {[
-              { label: `${allocation.reviewMin}m Review`, color: 'text-[#FF9E8D]' },
-              { label: `${allocation.listeningMin}m Listening`, color: 'text-[#9CB3FF]' },
-              { label: `${allocation.speakingMin}m Speaking`, color: 'text-[#C5B9FF]' },
-              { label: `${allocation.vocabMin}m Vocab`, color: 'text-[#C7F36B]' },
-              { label: `${allocation.feedbackMin}m Feedback`, color: 'text-slate-200' },
-            ].map((item) => (
-              <span
-                key={item.label}
-                className={`rounded-lg bg-white/10 px-2 py-1 tabular-nums whitespace-nowrap ${item.color}`}
+        <div className="relative z-10 p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-8 min-w-0 flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Eyebrow tone="light">
+                Session {String(todayPlan.day).padStart(2, '0')} / {todayPlan.focusSkill}<span className="hidden sm:inline"> · Plan day {todayPlan.day} of 14</span>
+              </Eyebrow>
+              <div
+                className="flex items-center gap-0.5 p-1 rounded-full bg-white/10 border border-white/10 shrink-0"
+                role="group"
+                aria-label="Daily session duration"
               >
-                {item.label}
+                {([10, 15, 20] as SessionDuration[]).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => onChangeDuration(m)}
+                    className={`min-h-[32px] px-3 text-[11px] font-bold rounded-full transition-all cursor-pointer tabular-nums whitespace-nowrap btn-press ${
+                      state.dailyGoalMinutes === m
+                        ? 'bg-[#C7F36B] text-[#151B35]'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    {m}m
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <h1 className="mt-5 font-display font-bold tracking-[-0.02em] leading-[0.98] text-[42px] sm:text-6xl lg:text-[76px]">
+              <BlurIn>
+                {state.name}, speak
+                <br />
+                English with{' '}
+                <RotatingWord words={['confidence.', 'fluency.', 'precision.', 'ease.']} />
+              </BlurIn>
+            </h1>
+
+            <p className="mt-5 max-w-xl text-[15px] sm:text-base text-slate-200/95 leading-relaxed">
+              <strong className="text-white font-semibold">{todayPlan.title}.</strong>{' '}
+              {todayPlan.focusNote}
+            </p>
+
+            <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-3">
+              <button
+                onClick={onStartDailySession}
+                className="cta-primary min-h-[54px] px-7 rounded-full bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-[15px] font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-4 h-4 fill-[#151B35] shrink-0" />
+                {signals.todayCompleted ? 'Replay session' : "Start today's session"}
+                <ArrowRight className="cta-arrow w-4.5 h-4.5 shrink-0" />
+              </button>
+              <button
+                onClick={onOpenDiagnostic}
+                className="min-h-[54px] px-6 rounded-full border border-white/25 bg-transparent hover:bg-white/10 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 btn-press cursor-pointer whitespace-nowrap transition-colors"
+              >
+                {state.diagnostic ? 'Retake level check' : 'Check level'}
+              </button>
+              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 tabular-nums sm:ml-1">
+                {breakdownTotal} min · {alreadyRewardedToday ? 'Replay mode' : '+120 XP'}
               </span>
-            ))}
+            </div>
+
+            {/* Count-up metric strip */}
+            <dl className="mt-9 pt-5 border-t border-white/12 grid grid-cols-4 gap-3 max-w-xl">
+              {[
+                { label: 'Day streak', value: state.streakDays, suffix: '' },
+                { label: 'Total XP', value: state.xp, suffix: '' },
+                { label: 'This week', value: state.weeklyMinutes, suffix: 'm' },
+                { label: 'Session', value: pathProgressPct, suffix: '%' },
+              ].map((metric) => (
+                <div key={metric.label} className="min-w-0">
+                  <dd className="font-display text-2xl sm:text-3xl font-bold leading-none">
+                    <CountUp value={metric.value} suffix={metric.suffix} />
+                  </dd>
+                  <dt className="mt-1.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-[0.18em] text-slate-400">
+                    {metric.label}
+                  </dt>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          {/* Primary Action — immediately accessible above fold on mobile */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-            <button
-              onClick={onStartDailySession}
-              className="flex-1 sm:flex-none min-h-[48px] px-6 py-2.5 rounded-2xl bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-black/20 btn-press cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-4 h-4 fill-[#151B35] shrink-0" />
-              {signals.todayCompleted ? 'Replay session' : "Start today's session"}
-            </button>
-            <button
-              onClick={onOpenDiagnostic}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/18 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 btn-press cursor-pointer whitespace-nowrap"
-            >
-              {state.diagnostic ? 'Retake level check' : 'Check level'}
-            </button>
+          {/* Numbered session breakdown */}
+          <div className="lg:col-span-4 min-w-0 lg:border-l lg:border-white/12 lg:pl-8 flex flex-col">
+            <div className="flex items-center justify-between gap-3">
+              <Eyebrow tone="light">Today / {breakdownTotal} min</Eyebrow>
+              <ProgressRing
+                value={pathProgressPct}
+                size={54}
+                stroke={5}
+                tone="lime"
+                label={`${pathProgressPct}%`}
+                labelClassName="text-white text-xs"
+                trackClassName="text-white/15"
+              />
+            </div>
+            <ol className="mt-4 divide-y divide-white/10">
+              {[
+                { n: '01', label: 'Review', mins: allocation.reviewMin },
+                { n: '02', label: 'Listening', mins: allocation.listeningMin },
+                { n: '03', label: 'Speaking', mins: allocation.speakingMin },
+                { n: '04', label: 'Vocabulary', mins: allocation.vocabMin },
+                { n: '05', label: 'Feedback', mins: allocation.feedbackMin },
+              ].map((item) => (
+                <li key={item.n} className="flex items-baseline gap-3 py-2.5">
+                  <span className="font-mono text-[11px] font-semibold text-[#C7F36B]">{item.n}</span>
+                  <span className="flex-1 text-sm font-medium text-slate-100">{item.label}</span>
+                  <span className="font-mono text-xs text-slate-300 tabular-nums">{item.mins}m</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-auto pt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 tabular-nums">
+              {completedStepsCount}/5 done · Level {state.currentLevel} → {state.targetLevel}
+            </p>
           </div>
         </div>
       </section>
@@ -353,7 +340,8 @@ export function HomeView({
       <section className="space-y-3 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-base sm:text-lg font-bold text-[#151B35] dark:text-white">
+            <Eyebrow tone="lime">01 / Path</Eyebrow>
+            <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#151B35] dark:text-white">
               Today’s learning path
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -390,7 +378,7 @@ export function HomeView({
                   onClick={isLocked ? undefined : node.action}
                   disabled={isLocked}
                   aria-disabled={isLocked}
-                  className={`relative w-full text-left rounded-2xl px-3.5 py-3 flex items-center gap-3 transition-all border ${
+                  className={`card-glare relative w-full text-left rounded-2xl px-3.5 py-3.5 flex items-center gap-3 transition-all border lg:w-[calc(100%-2.5rem)] ${Number(node.num) % 2 === 0 ? 'lg:ml-10' : ''} ${
                     isLocked
                       ? 'bg-slate-50/90 dark:bg-[#10162B] border-slate-200/60 dark:border-white/5 opacity-75 cursor-not-allowed'
                       : isNext
@@ -409,7 +397,7 @@ export function HomeView({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-[13px] sm:text-sm font-bold text-[#151B35] dark:text-white leading-snug">
-                        <span className="font-mono text-[11px] font-semibold text-slate-400 mr-1">
+                        <span className="font-mono text-sm font-bold text-[#82C91E] dark:text-[#C7F36B] mr-2">
                           {node.num}
                         </span>
                         {node.title}
@@ -476,11 +464,11 @@ export function HomeView({
           <div className="lg:col-span-4 space-y-3">
             <button
               onClick={() => onNavigate('speak', 'conversation')}
-              className="w-full text-left rounded-3xl bg-gradient-to-br from-[#8067F8] to-[#4567F5] text-white p-5 shadow-glow-violet card-lift cursor-pointer space-y-3"
+              className="card-glare w-full text-left rounded-3xl bg-[#151B35] dot-grid text-white p-5 shadow-hero card-lift cursor-pointer space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-white/85">
-                  Live voice partner
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-[#C7F36B]">
+                  Live / Voice partner
                 </span>
                 <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
                   <Mic className="w-5 h-5 text-white" />
@@ -525,7 +513,8 @@ export function HomeView({
               <Brain className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="font-display text-base sm:text-lg font-bold text-[#151B35] dark:text-white leading-tight">
+              <Eyebrow tone="lime">02 / Coach</Eyebrow>
+              <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#151B35] dark:text-white leading-tight">
                 Personal AI Coach
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -544,7 +533,7 @@ export function HomeView({
             return (
               <div
                 key={w.id}
-                className={`rounded-2xl bg-white dark:bg-[#141A33] border p-4 shadow-card flex flex-col justify-between gap-3 transition-all ${
+                className={`card-glare rounded-2xl bg-white dark:bg-[#141A33] border p-4 shadow-card flex flex-col justify-between gap-3 transition-all ${idx === 1 ? 'md:translate-y-4' : ''} ${
                   idx === 0
                     ? 'border-[#8067F8]/50 dark:border-[#8067F8]/45'
                     : 'border-slate-200/75 dark:border-white/8'
@@ -615,9 +604,12 @@ export function HomeView({
       {/* 5. PROGRESS SNAPSHOT — Distinct metric types, honest data */}
       <section className="space-y-3 min-w-0">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-base sm:text-lg font-bold text-[#151B35] dark:text-white">
-            Progress snapshot
-          </h2>
+          <div>
+            <Eyebrow tone="lime">03 / Progress</Eyebrow>
+            <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#151B35] dark:text-white">
+              Progress snapshot
+            </h2>
+          </div>
           <button
             onClick={() => onNavigate('progress')}
             className="text-xs font-bold text-[#4567F5] dark:text-[#86A0FF] hover:underline cursor-pointer"
@@ -668,7 +660,7 @@ export function HomeView({
             </div>
             <div>
               <p className="font-display text-2xl font-bold text-[#151B35] dark:text-white tabular-nums leading-none">
-                {state.weeklyMinutes}m
+                <CountUp value={state.weeklyMinutes} suffix="m" />
               </p>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 of {weeklyGoalMin}m · {monthlyMin}m/mo
@@ -690,7 +682,7 @@ export function HomeView({
             </div>
             <div>
               <p className="font-display text-2xl font-bold text-[#151B35] dark:text-white tabular-nums leading-none">
-                {state.streakDays} {state.streakDays === 1 ? 'day' : 'days'}
+                <CountUp value={state.streakDays} /> {state.streakDays === 1 ? 'day' : 'days'}
               </p>
               <p className="mt-1 text-[11px] text-[#B73E2B] dark:text-[#FFAD9F]">
                 Consecutive days
@@ -708,10 +700,10 @@ export function HomeView({
             </div>
             <div>
               <p className="font-display text-2xl font-bold text-[#151B35] dark:text-white tabular-nums leading-none">
-                {state.totalMinutes}m
+                <CountUp value={state.totalMinutes} suffix="m" />
               </p>
               <p className="mt-1 text-[11px] text-[#3B6200] dark:text-[#C7F36B] tabular-nums">
-                {state.xp} XP accumulated
+                <CountUp value={state.xp} /> XP accumulated
               </p>
             </div>
           </div>

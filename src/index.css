@@ -222,3 +222,113 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ——— Editorial redesign layer (2026-12-28) ———
+   Landingfolio: one benefit, one dominant CTA, oversized type, numbered cards.
+   React Bits: rotating word, blur-in titles, count-up, dot-grid backdrop.
+   CTA Gallery: one loud button per view, ghost secondaries, arrow-slide.
+   Codrops: column grid, mono labels, single accent (lime = action). */
+
+::selection {
+  background: #C7F36B;
+  color: #151B35;
+}
+
+:focus-visible {
+  outline: 2px solid #4567F5;
+  outline-offset: 2px;
+}
+
+/* Dot-grid backdrop for navy hero surfaces */
+.dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1.4px);
+  background-size: 22px 22px;
+}
+.dot-grid-light {
+  background-image: radial-gradient(rgba(21, 27, 53, 0.10) 1px, transparent 1.4px);
+  background-size: 22px 22px;
+}
+.dark .dot-grid-light {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1.4px);
+}
+
+/* Aurora wash, kept quiet behind the hero headline */
+.aurora-wash {
+  background:
+    radial-gradient(560px 300px at 88% -10%, rgba(128, 103, 248, 0.38), transparent 65%),
+    radial-gradient(480px 280px at 8% 115%, rgba(69, 103, 245, 0.34), transparent 65%),
+    radial-gradient(300px 200px at 62% 118%, rgba(199, 243, 107, 0.16), transparent 70%);
+}
+
+/* Editorial hairline rule with mono index */
+.rule-index {
+  border-top: 1px solid rgba(21, 27, 53, 0.14);
+}
+.dark .rule-index {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Primary CTA: lime is the only action colour; arrow slides on hover */
+.cta-primary {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, box-shadow 180ms ease;
+}
+.cta-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px -10px rgba(130, 201, 30, 0.55);
+}
+.cta-primary:active {
+  transform: translateY(0) scale(0.98);
+}
+.cta-primary .cta-arrow {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cta-primary:hover .cta-arrow {
+  transform: translateX(4px);
+}
+
+/* Glare sweep on numbered cards, subtle */
+.card-glare {
+  position: relative;
+  overflow: hidden;
+}
+.card-glare::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 48%, transparent 62%);
+  transform: translateX(-120%);
+  transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.card-glare:hover::after {
+  transform: translateX(120%);
+}
+
+@keyframes wordIn {
+  from { opacity: 0; transform: translateY(0.35em); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.animate-word-in {
+  animation: wordIn 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes blurIn {
+  from { opacity: 0; transform: translateY(14px); filter: blur(10px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.animate-blur-in {
+  animation: blurIn 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-word-in,
+  .animate-blur-in {
+    animation: none;
+  }
+  .card-glare::after {
+    display: none;
+  }
+  .cta-primary:hover {
+    transform: none;
+  }
+}

@@ -250,10 +250,10 @@ export function LearnView({ state, onReviewVocab, onCompleteGrammar }: LearnView
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-[#5A8D00] dark:text-[#C7F36B]">
-            Your learning path · {dueItems.length} due for review
+          <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#3B6200] dark:text-[#C7F36B]">
+            02 / Learn · {dueItems.length} due for review
           </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#151B35] dark:text-white">
+          <h1 className="mt-2 font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02] text-[#151B35] dark:text-white">
             Build active C1/C2 vocabulary & fluency.
           </h1>
         </div>

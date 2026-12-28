@@ -124,7 +124,7 @@ export function ProgressView({
   return (
     <div className="space-y-5 sm:space-y-6 animate-fade-up min-w-0">
       {/* Header Hero — CEFR clearly separated from numeric performance index */}
-      <section className="rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#151B35] via-[#262152] to-[#4A2F63] text-white p-5 sm:p-7 shadow-hero flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <section className="rounded-[28px] bg-[#151B35] dot-grid text-white p-5 sm:p-8 shadow-hero flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="flex flex-col items-center gap-1 shrink-0">
             <ProgressRing
@@ -140,8 +140,8 @@ export function ProgressView({
             <span className="text-[10px] font-medium text-indigo-200/80">Perf. index</span>
           </div>
           <div className="space-y-1 min-w-0">
-            <p className="text-xs font-semibold text-[#C7F36B]">Estimated CEFR level (orientative, not certified)</p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
+            <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7F36B]">05 / Progress · Estimated CEFR (orientative)</p>
+            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02]">
               {state.currentLevel} → {state.targetLevel}
             </h1>
             <p className="text-xs sm:text-sm text-indigo-100/85 tabular-nums">
@@ -153,7 +153,7 @@ export function ProgressView({
         <button
           onClick={handleGenerateReport}
           disabled={isLoadingReport}
-          className="min-h-[46px] px-6 rounded-2xl bg-[#FF8A75] hover:bg-[#FF9C8A] text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer btn-press disabled:opacity-60 shrink-0"
+          className="cta-primary min-h-[52px] px-6 rounded-full bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
         >
           {isLoadingReport ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
           Weekly AI report

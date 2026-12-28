@@ -23,12 +23,12 @@ import { FluentLogo } from './components/FluentLogo';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Home; accentText: string; activeBg: string }> = [
-  { id: 'home', label: 'Home', icon: Home, accentText: 'text-[#4567F5] dark:text-[#86A0FF]', activeBg: 'bg-[#EBF0FF] dark:bg-[#1E2A5C]' },
-  { id: 'learn', label: 'Learn', icon: BookOpen, accentText: 'text-[#3B6200] dark:text-[#C7F36B]', activeBg: 'bg-[#F0FBD4] dark:bg-[#273818]' },
-  { id: 'speak', label: 'Speak', icon: Mic, accentText: 'text-[#6A4DF2] dark:text-[#B5A4FF]', activeBg: 'bg-[#EFEDFF] dark:bg-[#282057]' },
-  { id: 'listen', label: 'Listen', icon: Headphones, accentText: 'text-[#4567F5] dark:text-[#86A0FF]', activeBg: 'bg-[#EBF0FF] dark:bg-[#1E2A5C]' },
-  { id: 'progress', label: 'Progress', icon: BarChart3, accentText: 'text-[#E15A44] dark:text-[#FF9E8D]', activeBg: 'bg-[#FFF1EE] dark:bg-[#3A1F24]' },
+const NAV_ITEMS: Array<{ id: NavTab; num: string; label: string; icon: typeof Home; accentText: string; activeBg: string }> = [
+  { id: 'home', num: '01', label: 'Home', icon: Home, accentText: 'text-[#4567F5] dark:text-[#86A0FF]', activeBg: 'bg-[#EBF0FF] dark:bg-[#1E2A5C]' },
+  { id: 'learn', num: '02', label: 'Learn', icon: BookOpen, accentText: 'text-[#3B6200] dark:text-[#C7F36B]', activeBg: 'bg-[#F0FBD4] dark:bg-[#273818]' },
+  { id: 'speak', num: '03', label: 'Speak', icon: Mic, accentText: 'text-[#6A4DF2] dark:text-[#B5A4FF]', activeBg: 'bg-[#EFEDFF] dark:bg-[#282057]' },
+  { id: 'listen', num: '04', label: 'Listen', icon: Headphones, accentText: 'text-[#4567F5] dark:text-[#86A0FF]', activeBg: 'bg-[#EBF0FF] dark:bg-[#1E2A5C]' },
+  { id: 'progress', num: '05', label: 'Progress', icon: BarChart3, accentText: 'text-[#E15A44] dark:text-[#FF9E8D]', activeBg: 'bg-[#FFF1EE] dark:bg-[#3A1F24]' },
 ];
 
 export default function App() {
@@ -75,18 +75,19 @@ export default function App() {
           </button>
 
           <nav className="space-y-1.5" aria-label="Main navigation">
-            {NAV_ITEMS.map(({ id, label, icon: Icon, accentText, activeBg }) => {
+            {NAV_ITEMS.map(({ id, num, label, icon: Icon }) => {
               const active = !inDailySession && tab === id;
               return (
                 <button
                   key={id}
                   onClick={() => handleNavigate(id)}
-                  className={`w-full min-h-[46px] px-3.5 rounded-2xl flex items-center gap-3 text-sm font-semibold transition-all cursor-pointer btn-press ${
+                  className={`w-full min-h-[48px] px-3.5 rounded-full flex items-center gap-3 text-sm font-semibold transition-all cursor-pointer btn-press ${
                     active
-                      ? `${activeBg} ${accentText}`
+                      ? 'bg-[#151B35] text-white dark:bg-[#C7F36B] dark:text-[#151B35]'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-[#151B35] dark:hover:text-white'
                   }`}
                 >
+                  <span className={`font-mono text-[10px] font-semibold ${active ? 'text-[#C7F36B] dark:text-[#151B35]' : 'text-slate-400'}`}>{num}</span>
                   <Icon className="w-[19px] h-[19px] shrink-0" strokeWidth={active ? 2.3 : 1.9} />
                   {label}
                 </button>
@@ -155,7 +156,7 @@ export default function App() {
         </header>
 
         {/* Scrollable Workspace with guaranteed bottom-nav clearance */}
-        <main className="flex-1 w-full min-w-0 max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-9 pt-4 sm:pt-5 lg:pt-8 pb-nav-safe">
+        <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-10 pt-4 sm:pt-6 lg:pt-9 pb-nav-safe">
           {inDailySession ? (
             <DailySessionRunner
               state={state}
@@ -255,14 +256,14 @@ export default function App() {
               >
                 <div
                   className={`px-3 py-1 rounded-xl transition-all ${
-                    active ? `${activeBg} ${accentText}` : 'text-slate-500 dark:text-slate-400'
+                    active ? 'bg-[#C7F36B] text-[#151B35]' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.4 : 1.8} />
                 </div>
                 <span
                   className={`text-[10px] font-semibold tracking-tight leading-none ${
-                    active ? accentText : 'text-slate-500 dark:text-slate-400'
+                    active ? 'text-[#151B35] dark:text-[#C7F36B]' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {label}

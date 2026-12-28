@@ -557,11 +557,11 @@ export function SpeakView({
   return (
     <div className="space-y-5 sm:space-y-6 animate-fade-up min-w-0">
       {/* Immersive Arena Header with Prominent Live Voice Partner Entry */}
-      <section className="rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#151B35] via-[#221D52] to-[#3C2B84] text-white p-5 sm:p-6 shadow-hero overflow-hidden relative">
+      <section className="rounded-[28px] bg-[#151B35] dot-grid text-white p-5 sm:p-8 shadow-hero overflow-hidden relative">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-xl">
-            <p className="text-xs font-semibold text-[#C7F36B]">Speaking arena · Live AI voice coaching</p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+            <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7F36B]">03 / Speak · Live AI voice coaching</p>
+            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02]">
               Think out loud. Sound natural.
             </h1>
             <p className="text-xs sm:text-sm text-indigo-100/85 leading-snug">
@@ -577,7 +577,7 @@ export function SpeakView({
                 setErrorMsg(null);
                 if (messages.length === 0) void startLiveSession('conversation');
               }}
-              className="min-h-[48px] px-5 rounded-2xl bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-black/20 btn-press cursor-pointer whitespace-nowrap"
+              className="cta-primary min-h-[52px] px-6 rounded-full bg-[#C7F36B] hover:bg-[#D4F982] text-[#151B35] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Mic className="w-4 h-4 shrink-0" />
               Start 3-min AI voice chat

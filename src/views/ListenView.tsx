@@ -203,10 +203,10 @@ export function ListenView({ state, onComplete, onSaveExpression, onUpdateVoiceP
       {/* Listening Studio Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-[#4567F5] dark:text-[#86A0FF]">
-            Listening studio · 35% core weight
+          <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#3B6200] dark:text-[#C7F36B]">
+            04 / Listen · 35% core weight
           </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#151B35] dark:text-white">
+          <h1 className="mt-2 font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02] text-[#151B35] dark:text-white">
             Tune your ear to real native English.
           </h1>
         </div>
@@ -263,7 +263,7 @@ export function ListenView({ state, onComplete, onSaveExpression, onUpdateVoiceP
       </div>
 
       {/* Featured Deep-Navy Audio Player Deck */}
-      <section className="rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#151B35] via-[#1B2552] to-[#233273] text-white p-4 sm:p-6 shadow-hero grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 items-center">
+      <section className="rounded-[28px] bg-[#151B35] dot-grid text-white p-5 sm:p-7 shadow-hero grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 items-center">
         <div className="md:col-span-3 flex items-center gap-4 md:block">
           <img
             src={getCoverArt(exercise.format)}
