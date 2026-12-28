@@ -332,3 +332,75 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
     transform: none;
   }
 }
+
+/* ——— V2 "Fluency Studio" layer (2026-12-28, segunda pasada) ———
+   Codrops/Awwwards: grain, outline watermark type, marquee, scroll reveal.
+   React Bits: view transitions, spotlight cards, animated conic ring.
+   Product: streak week, CEFR journey track, session spine. */
+
+.grain::before {
+  content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: .035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.text-outline {
+  -webkit-text-stroke: 1.5px rgba(21,27,53,.16); color: transparent;
+}
+.dark .text-outline { -webkit-text-stroke-color: rgba(255,255,255,.14); }
+.text-outline-lime { -webkit-text-stroke: 1.5px rgba(199,243,107,.35); color: transparent; }
+
+@keyframes marqueeX { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.animate-marquee { animation: marqueeX 28s linear infinite; }
+.marquee-mask { mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(16px) scale(.995); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+.animate-view-in { animation: viewIn 520ms cubic-bezier(0.16,1,0.3,1) both; }
+
+.reveal { opacity: 0; transform: translateY(22px); transition: opacity 700ms cubic-bezier(0.16,1,0.3,1), transform 700ms cubic-bezier(0.16,1,0.3,1); }
+.reveal.is-in { opacity: 1; transform: none; }
+
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spinSlow 14s linear infinite; }
+
+.conic-ring {
+  background: conic-gradient(from 210deg, #4567F5, #8067F8, #C7F36B, #FF8A75, #4567F5);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+}
+
+.spotlight { position: relative; }
+.spotlight::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  transition: opacity 350ms ease;
+  background: radial-gradient(420px circle at var(--mx,50%) var(--my,50%), rgba(199,243,107,.14), transparent 65%);
+}
+.spotlight:hover::before { opacity: 1; }
+
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton {
+  background: linear-gradient(100deg, rgba(21,27,53,.07) 40%, rgba(21,27,53,.14) 50%, rgba(21,27,53,.07) 60%);
+  background-size: 200% 100%; animation: shimmer 1.6s linear infinite;
+}
+.dark .skeleton { background-image: linear-gradient(100deg, rgba(255,255,255,.06) 40%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.06) 60%); }
+
+@keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.animate-bar-grow { transform-origin: left; animation: barGrow 900ms cubic-bezier(0.16,1,0.3,1) both; }
+
+@keyframes popIn { 0% { opacity:0; transform: scale(.6); } 60% { transform: scale(1.12); } 100% { opacity:1; transform: scale(1); } }
+.animate-pop-in { animation: popIn 480ms cubic-bezier(0.16,1,0.3,1) both; }
+
+.nav-float {
+  box-shadow: 0 18px 40px -12px rgba(21,27,53,.35), 0 2px 8px rgba(21,27,53,.12);
+}
+
+.link-underline { background-image: linear-gradient(currentColor,currentColor); background-size: 0% 2px; background-repeat: no-repeat; background-position: 0 100%; transition: background-size 300ms cubic-bezier(0.16,1,0.3,1); }
+.link-underline:hover { background-size: 100% 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee, .animate-view-in, .animate-spin-slow, .animate-bar-grow, .animate-pop-in, .skeleton { animation: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .spotlight::before { display: none; }
+}

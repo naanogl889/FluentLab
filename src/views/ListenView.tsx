@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Reveal, Watermark } from '../components/design';
 import { Bookmark, Check, Loader2, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
 import { type ListeningExercise, type UserState, type VocabItem, type VoicePreferences } from '../types';
 import { LISTENING_EXERCISES } from '../data/listening';
@@ -199,14 +200,15 @@ export function ListenView({ state, onComplete, onSaveExpression, onUpdateVoiceP
   const shadowLine = exercise.lines[exercise.finalShadowLineIndex] || exercise.lines[0];
 
   return (
-    <div className="space-y-5 sm:space-y-6 animate-fade-up min-w-0">
+    <div className="relative space-y-5 sm:space-y-6 min-w-0">
+      <Watermark word="LISTEN" />
       {/* Listening Studio Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#3B6200] dark:text-[#C7F36B]">
             04 / Listen · 35% core weight
           </p>
-          <h1 className="mt-2 font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02] text-[#151B35] dark:text-white">
+          <h1 className="mt-2 font-display text-[44px] sm:text-6xl font-extrabold tracking-[-0.02em] leading-[1.02] text-[#151B35] dark:text-white">
             Tune your ear to real native English.
           </h1>
         </div>

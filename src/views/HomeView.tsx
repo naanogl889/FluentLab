@@ -31,7 +31,7 @@ import {
   getTopWeaknesses,
 } from '../lib/coach';
 import { ProgressRing } from '../components/ProgressRing';
-import { BlurIn, CountUp, Eyebrow, RotatingWord } from '../components/design';
+import { BlurIn, CountUp, Eyebrow, Marquee, Reveal, RotatingWord } from '../components/design';
 
 const MISSION_ART = '/src/assets/images/fluent_mission_art_1798241536969.jpg';
 
@@ -197,6 +197,21 @@ export function HomeView({
     allocation.vocabMin +
     allocation.feedbackMin;
 
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    const key = d.toISOString().slice(0, 10);
+    const mins = state.history
+      .filter((h) => h.date.slice(0, 10) === key)
+      .reduce((sum, h) => sum + h.minutes, 0);
+    return {
+      label: d.toLocaleDateString('en-GB', { weekday: 'narrow' }),
+      mins,
+      isToday: i === 6,
+    };
+  });
+  const weekMax = Math.max(10, ...weekDays.map((d) => d.mins));
+
   const unlockedBadgesCount = state.unlockedBadges.length;
   const nextLockedBadge = BADGE_DEFINITIONS.find((b) => !state.unlockedBadges.includes(b.id));
 
@@ -336,6 +351,105 @@ export function HomeView({
         </div>
       </section>
 
+      <Marquee
+        items={[
+          'Speak daily',
+          `${state.currentLevel} → ${state.targetLevel}`,
+          `${state.streakDays} day streak`,
+          'Connected speech',
+          'C1 collocations',
+          'Real AI feedback',
+          `${state.xp} XP`,
+        ]}
+      />
+
+      {/* CEFR journey + streak week: progress you can feel */}
+      <Reveal>
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 relative overflow-hidden rounded-[24px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#111730] p-5 sm:p-6 shadow-card">
+            <Eyebrow tone="lime">02 / Journey</Eyebrow>
+            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#151B35] dark:text-white">
+              {state.currentLevel} today. {state.targetLevel} is the destination.
+            </h2>
+            <div className="mt-6 flex items-center" role="img" aria-label={`CEFR progress ${cefrPct}% from B2 to C2, currently ${state.currentLevel}`}>
+              {CEFR_ORDER.map((level, i) => {
+                const reached = i <= currentCefrIdx;
+                const isCurrent = i === currentCefrIdx;
+                return (
+                  <div key={level} className="flex flex-1 items-center last:flex-none">
+                    <div className="relative flex flex-col items-center">
+                      {isCurrent && <span className="conic-ring animate-spin-slow absolute -inset-2 rounded-full" aria-hidden="true" />}
+                      <span
+                        className={`relative z-10 flex h-11 w-11 items-center justify-center rounded-full font-display text-[13px] font-extrabold ${
+                          reached
+                            ? 'bg-[#151B35] text-[#C7F36B] dark:bg-[#C7F36B] dark:text-[#151B35]'
+                            : 'bg-slate-100 text-slate-400 dark:bg-white/8 dark:text-slate-500'
+                        }`}
+                      >
+                        {level}
+                      </span>
+                      <span className="mt-2 font-mono text-[9px] uppercase tracking-[0.18em] text-slate-400">
+                        {isCurrent ? 'You' : level === state.targetLevel ? 'Goal' : ''}
+                      </span>
+                    </div>
+                    {i < CEFR_ORDER.length - 1 && (
+                      <div className="mx-1 mb-5 h-[3px] flex-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                        <div
+                          className="animate-bar-grow h-full rounded-full bg-gradient-to-r from-[#4567F5] to-[#C7F36B]"
+                          style={{ width: i < currentCefrIdx ? '100%' : i === currentCefrIdx ? `${cefrPct}%` : '0%' }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              Speaking {state.skills.speaking} · Listening {state.skills.listening} · Vocabulary {state.skills.vocabulary} · Grammar {state.skills.grammar}
+              {speakingDelta != null && speakingDelta !== 0 && (
+                <span className="font-semibold text-[#3B6200] dark:text-[#C7F36B]"> · Speaking {speakingDelta > 0 ? '+' : ''}{speakingDelta} this week</span>
+              )}
+              {listeningDelta != null && listeningDelta !== 0 && (
+                <span className="font-semibold text-[#3B6200] dark:text-[#C7F36B]"> · Listening {listeningDelta > 0 ? '+' : ''}{listeningDelta}</span>
+              )}
+            </p>
+          </div>
+
+          <div className="lg:col-span-5 rounded-[24px] bg-[#151B35] text-white p-5 sm:p-6 shadow-hero relative overflow-hidden">
+            <div className="absolute inset-0 dot-grid opacity-50 pointer-events-none" aria-hidden="true" />
+            <div className="relative">
+              <div className="flex items-start justify-between">
+                <div>
+                  <Eyebrow tone="light">03 / Streak</Eyebrow>
+                  <p className="mt-1 font-display text-4xl font-extrabold leading-none">
+                    <CountUp value={state.streakDays} />
+                    <span className="ml-1 text-lg font-bold text-slate-300">days</span>
+                  </p>
+                </div>
+                <Flame className={`h-8 w-8 text-[#FF8A75] fill-[#FF8A75] ${state.streakDays >= 3 ? 'animate-streak-pulse' : ''}`} />
+              </div>
+              <div className="mt-5 flex items-end gap-2" role="img" aria-label="Minutes practised each of the last 7 days">
+                {weekDays.map((day, i) => (
+                  <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
+                    <span className="font-mono text-[9px] text-slate-400 tabular-nums">{day.mins > 0 ? `${day.mins}m` : ''}</span>
+                    <div className="flex h-16 w-full items-end rounded-lg bg-white/6 p-1">
+                      <div
+                        className={`animate-bar-grow w-full rounded-md ${day.isToday ? 'bg-[#C7F36B]' : day.mins > 0 ? 'bg-[#4567F5]' : 'bg-white/12'}`}
+                        style={{ height: `${Math.max(8, Math.round((day.mins / weekMax) * 100))}%`, animationDelay: `${i * 70}ms` }}
+                      />
+                    </div>
+                    <span className={`font-mono text-[10px] uppercase ${day.isToday ? 'text-[#C7F36B] font-bold' : 'text-slate-400'}`}>{day.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 tabular-nums">
+                {state.weeklyMinutes}/{weeklyGoalMin} min this week · {weeklyPct}% · {monthlyMin} min this month
+              </p>
+            </div>
+          </div>
+        </section>
+      </Reveal>
+
       {/* 3. TODAY'S LEARNING PATH + LIVE VOICE QUICK ACTION */}
       <section className="space-y-3 min-w-0">
         <div className="flex items-center justify-between gap-2">
@@ -382,8 +496,8 @@ export function HomeView({
                     isLocked
                       ? 'bg-slate-50/90 dark:bg-[#10162B] border-slate-200/60 dark:border-white/5 opacity-75 cursor-not-allowed'
                       : isNext
-                      ? 'bg-white dark:bg-[#171E3B] border-[#4567F5]/65 dark:border-[#86A0FF]/55 shadow-md shadow-[#4567F5]/10 card-lift cursor-pointer'
-                      : 'bg-white dark:bg-[#141A33] border-slate-200/75 dark:border-white/8 shadow-card card-lift cursor-pointer'
+                      ? 'bg-white dark:bg-[#171E3B] border-[#4567F5]/65 dark:border-[#86A0FF]/55 shadow-md shadow-[#4567F5]/10 card-lift spotlight cursor-pointer'
+                      : 'bg-white dark:bg-[#141A33] border-slate-200/75 dark:border-white/8 shadow-card card-lift spotlight cursor-pointer'
                   } group`}
                 >
                   <div
@@ -464,7 +578,7 @@ export function HomeView({
           <div className="lg:col-span-4 space-y-3">
             <button
               onClick={() => onNavigate('speak', 'conversation')}
-              className="card-glare w-full text-left rounded-3xl bg-[#151B35] dot-grid text-white p-5 shadow-hero card-lift cursor-pointer space-y-3"
+              className="card-glare w-full text-left rounded-3xl bg-[#151B35] dot-grid text-white p-5 shadow-hero card-lift spotlight cursor-pointer space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-[#C7F36B]">

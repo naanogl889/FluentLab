@@ -127,3 +127,92 @@ export function CountUp({
     </span>
   );
 }
+
+/** Scroll-reveal wrapper (Codrops): fades/rises once when entering viewport. */
+export function Reveal({
+  children,
+  delayMs = 0,
+  className = '',
+}: {
+  children: ReactNode;
+  delayMs?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className={`reveal ${visible ? 'is-in' : ''} ${className}`}
+      style={{ transitionDelay: `${delayMs}ms` }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Infinite editorial marquee strip. Duplicated content, aria-hidden copy. */
+export function Marquee({ items, dark = false }: { items: string[]; dark?: boolean }) {
+  const row = (hidden: boolean) => (
+    <div aria-hidden={hidden || undefined} className="flex shrink-0 items-center">
+      {items.map((item, i) => (
+        <span key={i} className="flex items-center whitespace-nowrap">
+          <span className="font-display text-sm sm:text-base font-bold uppercase tracking-[0.14em]">{item}</span>
+          <span className={`mx-5 inline-block h-1.5 w-1.5 rounded-full ${dark ? 'bg-[#C7F36B]' : 'bg-[#82C91E]'}`} />
+        </span>
+      ))}
+    </div>
+  );
+  return (
+    <div
+      className={`marquee-mask overflow-hidden rounded-full border py-2.5 ${
+        dark
+          ? 'border-white/10 bg-[#151B35] text-white'
+          : 'border-slate-200/80 bg-white text-[#151B35] dark:border-white/10 dark:bg-[#111730] dark:text-white'
+      }`}
+    >
+      <div className="animate-marquee flex w-max">
+        {row(false)}
+        {row(true)}
+      </div>
+    </div>
+  );
+}
+
+/** Giant outlined watermark word behind a view header (Awwwards editorial). */
+export function Watermark({ word, className = '' }: { word: string; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`text-outline pointer-events-none absolute -top-3 right-0 select-none font-display text-[64px] sm:text-[96px] font-extrabold uppercase leading-none tracking-tight ${className}`}
+    >
+      {word}
+    </span>
+  );
+}
+
+/** Spotlight hover tracking for cards (React Bits), pointer-fine only via CSS hover. */
+export function spotlightProps() {
+  return {
+    onMouseMove: (e: React.MouseEvent<HTMLElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+      e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    },
+  };
+}

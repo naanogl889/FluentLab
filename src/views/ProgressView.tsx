@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Reveal, Watermark } from '../components/design';
 import {
   Area,
   AreaChart,
@@ -122,7 +123,8 @@ export function ProgressView({
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6 animate-fade-up min-w-0">
+    <div className="relative space-y-5 sm:space-y-6 min-w-0">
+      <Watermark word="PROGRESS" />
       {/* Header Hero — CEFR clearly separated from numeric performance index */}
       <section className="rounded-[28px] bg-[#151B35] dot-grid text-white p-5 sm:p-8 shadow-hero flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 sm:gap-5">
@@ -141,7 +143,7 @@ export function ProgressView({
           </div>
           <div className="space-y-1 min-w-0">
             <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7F36B]">05 / Progress · Estimated CEFR (orientative)</p>
-            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02]">
+            <h1 className="font-display text-[44px] sm:text-6xl font-extrabold tracking-[-0.02em] leading-[1.02]">
               {state.currentLevel} → {state.targetLevel}
             </h1>
             <p className="text-xs sm:text-sm text-indigo-100/85 tabular-nums">
@@ -247,7 +249,7 @@ export function ProgressView({
               </span>
             </div>
             <div className="h-2 rounded-full bg-white/60 dark:bg-white/10 overflow-hidden">
-              <div className="h-full rounded-full bg-[#8067F8] transition-all duration-700" style={{ width: `${state.skills.speaking}%` }} />
+              <div className="h-full rounded-full bg-[#8067F8] animate-bar-grow" style={{ width: `${state.skills.speaking}%` }} />
             </div>
             <p className="text-[11px] text-[#4C34C2] dark:text-[#D1C7FF]">
               {state.conversationsCount} recorded/analyzed speaking sessions
@@ -269,7 +271,7 @@ export function ProgressView({
               </span>
             </div>
             <div className="h-2 rounded-full bg-white/60 dark:bg-white/10 overflow-hidden">
-              <div className="h-full rounded-full bg-[#4567F5] transition-all duration-700" style={{ width: `${state.skills.listening}%` }} />
+              <div className="h-full rounded-full bg-[#4567F5] animate-bar-grow" style={{ width: `${state.skills.listening}%` }} />
             </div>
             <p className="text-[11px] text-[#2642B5] dark:text-[#B9CAFF]">
               {state.completedListeningIds.length} authentic listening exercises completed

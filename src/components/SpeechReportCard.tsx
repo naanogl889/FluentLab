@@ -102,7 +102,7 @@ export function SpeechReportCard({
               </div>
               <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden">
                 {m.score !== null && (
-                  <div className={`h-full rounded-full ${m.color} transition-all duration-700`} style={{ width: `${m.score}%` }} />
+                  <div className={`h-full rounded-full ${m.color} animate-bar-grow`} style={{ width: `${m.score}%` }} />
                 )}
               </div>
             </div>

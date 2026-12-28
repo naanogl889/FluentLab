@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Reveal, Watermark } from '../components/design';
 import {
   Flame,
   Loader2,
@@ -555,13 +556,14 @@ export function SpeakView({
   const activeChannel: 'conversation' | 'debate' = mode === 'debate' ? 'debate' : 'conversation';
 
   return (
-    <div className="space-y-5 sm:space-y-6 animate-fade-up min-w-0">
+    <div className="relative space-y-5 sm:space-y-6 min-w-0">
+      <Watermark word="SPEAK" />
       {/* Immersive Arena Header with Prominent Live Voice Partner Entry */}
       <section className="rounded-[28px] bg-[#151B35] dot-grid text-white p-5 sm:p-8 shadow-hero overflow-hidden relative">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-xl">
             <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7F36B]">03 / Speak · Live AI voice coaching</p>
-            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02]">
+            <h1 className="font-display text-[44px] sm:text-6xl font-extrabold tracking-[-0.02em] leading-[1.02]">
               Think out loud. Sound natural.
             </h1>
             <p className="text-xs sm:text-sm text-indigo-100/85 leading-snug">

@@ -63,16 +63,19 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F7F8FC] dark:bg-[#0D1124] text-[#151B35] dark:text-[#F4F5FB] overflow-x-hidden">
+    <div className="grain min-h-screen flex bg-[#F7F8FC] dark:bg-[#0D1124] text-[#151B35] dark:text-[#F4F5FB] overflow-x-hidden">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col justify-between w-64 shrink-0 sticky top-0 h-screen border-r border-slate-200/80 dark:border-white/8 bg-white dark:bg-[#111730] px-5 py-6">
+      <aside className="hidden lg:flex flex-col justify-between w-64 shrink-0 sticky top-0 h-screen bg-[#151B35] text-white px-5 py-6 relative overflow-hidden">
         <div className="space-y-8">
           <button
             onClick={() => handleNavigate('home')}
             className="px-1 text-left cursor-pointer"
           >
-            <FluentLogo size="md" />
+            <FluentLogo size="md" inverted />
           </button>
+          <p className="px-1 font-mono text-[10px] uppercase tracking-[0.28em] text-slate-400">
+            English fluency studio
+          </p>
 
           <nav className="space-y-1.5" aria-label="Main navigation">
             {NAV_ITEMS.map(({ id, num, label, icon: Icon }) => {
@@ -83,11 +86,11 @@ export default function App() {
                   onClick={() => handleNavigate(id)}
                   className={`w-full min-h-[48px] px-3.5 rounded-full flex items-center gap-3 text-sm font-semibold transition-all cursor-pointer btn-press ${
                     active
-                      ? 'bg-[#151B35] text-white dark:bg-[#C7F36B] dark:text-[#151B35]'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-[#151B35] dark:hover:text-white'
+                      ? 'bg-[#C7F36B] text-[#151B35] shadow-[0_10px_24px_-8px_rgba(199,243,107,0.55)]'
+                      : 'text-slate-300 hover:bg-white/8 hover:text-white'
                   }`}
                 >
-                  <span className={`font-mono text-[10px] font-semibold ${active ? 'text-[#C7F36B] dark:text-[#151B35]' : 'text-slate-400'}`}>{num}</span>
+                  <span className={`font-mono text-[10px] font-semibold ${active ? 'text-[#151B35]/70' : 'text-slate-500'}`}>{num}</span>
                   <Icon className="w-[19px] h-[19px] shrink-0" strokeWidth={active ? 2.3 : 1.9} />
                   {label}
                 </button>
@@ -98,7 +101,7 @@ export default function App() {
 
         {/* Bottom Profile & Theme Card */}
         <div className="space-y-3">
-          <div className="rounded-2xl bg-[#151B35] text-white p-4 space-y-2.5">
+          <div className="rounded-2xl bg-white/6 border border-white/10 text-white p-4 space-y-2.5 backdrop-blur">
             <div className="flex items-center justify-between">
               <span className="font-display text-sm font-bold">{state.name}</span>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FF8A75] tabular-nums">
@@ -121,7 +124,7 @@ export default function App() {
 
           <button
             onClick={store.toggleTheme}
-            className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full min-h-[40px] px-3.5 rounded-xl border border-white/12 text-xs font-semibold text-slate-200 hover:bg-white/8 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             {state.theme === 'dark' ? <Sun className="w-4 h-4 text-[#C7F36B]" /> : <Moon className="w-4 h-4 text-[#4567F5]" />}
             {state.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -170,7 +173,7 @@ export default function App() {
               onSaveExpression={store.saveNewVocabItem}
             />
           ) : (
-            <>
+            <div key={tab} className="animate-view-in">
               {tab === 'home' && (
                 <HomeView
                   state={state}
@@ -220,7 +223,7 @@ export default function App() {
                   onResetProgress={store.resetProgress}
                 />
               )}
-            </>
+            </div>
           )}
         </main>
       </div>
@@ -243,9 +246,9 @@ export default function App() {
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/96 dark:bg-[#111730]/96 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/8 pb-safe shadow-[0_-4px_20px_rgba(21,27,53,0.07)]"
+        className="lg:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-40 rounded-[26px] bg-[#151B35]/96 backdrop-blur-xl nav-float"
       >
-        <div className="grid grid-cols-5 h-[60px] items-center px-1">
+        <div className="grid grid-cols-5 h-[62px] items-center px-1.5">
           {NAV_ITEMS.map(({ id, label, icon: Icon, accentText, activeBg }) => {
             const active = !inDailySession && tab === id;
             return (
@@ -256,14 +259,14 @@ export default function App() {
               >
                 <div
                   className={`px-3 py-1 rounded-xl transition-all ${
-                    active ? 'bg-[#C7F36B] text-[#151B35]' : 'text-slate-500 dark:text-slate-400'
+                    active ? 'bg-[#C7F36B] text-[#151B35]' : 'text-slate-400'
                   }`}
                 >
                   <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.4 : 1.8} />
                 </div>
                 <span
                   className={`text-[10px] font-semibold tracking-tight leading-none ${
-                    active ? 'text-[#151B35] dark:text-[#C7F36B]' : 'text-slate-500 dark:text-slate-400'
+                    active ? 'text-[#C7F36B]' : 'text-slate-400'
                   }`}
                 >
                   {label}

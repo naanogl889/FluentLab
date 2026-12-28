@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Reveal, Watermark } from '../components/design';
 import {
   BookOpen,
   Check,
@@ -246,14 +247,15 @@ export function LearnView({ state, onReviewVocab, onCompleteGrammar }: LearnView
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6 animate-fade-up min-w-0">
+    <div className="relative space-y-5 sm:space-y-6 min-w-0">
+      <Watermark word="LEARN" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#3B6200] dark:text-[#C7F36B]">
             02 / Learn · {dueItems.length} due for review
           </p>
-          <h1 className="mt-2 font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] leading-[1.02] text-[#151B35] dark:text-white">
+          <h1 className="mt-2 font-display text-[44px] sm:text-6xl font-extrabold tracking-[-0.02em] leading-[1.02] text-[#151B35] dark:text-white">
             Build active C1/C2 vocabulary & fluency.
           </h1>
         </div>
